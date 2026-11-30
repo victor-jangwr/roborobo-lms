@@ -135,7 +135,8 @@ export async function flush() {
   for (const k of KINDS) {
     if (cur[k] === prev[k]) continue
     const pm = new Map(prev[k].map(x => [x.id, x]))
-    for (const x of cur[k]) { if (pm.get(x.id) !== x) ups.push({ branch_id: branchId, kind: k, id: x.id, data: x, updated_at: at, updated_by: userId }); pm.delete(x.id) }
+    for (const x of cur[k]) { if (x.id.startsWith('__preview')) { pm.delete(x.id); continue } if (pm.get(x.id) !== x) ups.push({ branch_id: branchId, kind: k, id: x.id, data: x, updated_at: at, updated_by: userId }); pm.delete(x.id) }
+    for (const id of [...pm.keys()]) if (id.startsWith('__preview')) pm.delete(id)
     if (pm.size) dels.push({ kind: k, ids: [...pm.keys()] })
   }
   if (cur.settings !== prev.settings) ups.push({ branch_id: branchId, kind: 'settings', id: 'main', data: cur.settings, updated_at: at, updated_by: userId })

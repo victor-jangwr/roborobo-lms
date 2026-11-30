@@ -1,26 +1,16 @@
-// 선생님용 코스 편집기: 코스 → 주차(레슨) → 스텝 추가·수정·순서 바꾸기
-import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2, FlaskConical } from 'lucide-react'
-import { useState } from 'react'
-import { Button, Card, CardHead, Field, Input, Modal, Pill, Select } from '../components/ui'
+// 선생님용 수업 만들기: 코스 → 주차 → ① 수업 자료(PPT) ② 수업 활동 — 카드를 눌러 바로 채우는 방식
+import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Bot, Bug, CheckCircle2, ChevronDown, Copy, Eye, HelpCircle, Link2, MonitorPlay, Play, Plus, Puzzle, Rocket, Settings2, Shapes, Sparkles, Star, Trash2, Wand2, X, FlaskConical } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { useState, type ReactNode } from 'react'
+import { Button, Field, Input, Modal, Pill, Select } from '../components/ui'
 import { useStore } from '../lib/store'
+import type { MyCourse } from './actions'
 import { seedCourses } from './content'
+import Player from './Player'
 import { runTests, type TestResult } from './python'
 import type { CodeStep, Course, Lesson, Step, Subject, TestCase } from './types'
+import './learn.css'
 
-const KINDS: { kind: Step['kind']; label: string; stage: Step['stage']; desc: string }[] = [
-  { kind: 'slide', label: '설명 슬라이드', stage: 'concept', desc: '구글 슬라이드 링크 또는 카드로 개념 설명' },
-  { kind: 'quiz', label: '확인 퀴즈', stage: 'concept', desc: '보기 4개 중 하나 고르기' },
-  { kind: 'predict', label: '예측하기', stage: 'predict', desc: '코드를 보고 결과 맞히기 + 자신감 베팅' },
-  { kind: 'run', label: '실행해 보기', stage: 'run', desc: '예시 코드를 직접 실행' },
-  { kind: 'bug', label: '버그 찾기', stage: 'investigate', desc: '틀린 코드를 고쳐서 통과' },
-  { kind: 'parsons', label: '코드 퍼즐', stage: 'investigate', desc: '섞인 줄을 순서대로 맞추기' },
-  { kind: 'modify', label: '바꿔 보기', stage: 'modify', desc: '주어진 코드를 조금 바꿔 새 결과 만들기' },
-  { kind: 'mission', label: '미션 (만들기)', stage: 'make', desc: '빈 칸에서 스스로 완성, 자동 채점' },
-  { kind: 'scratch', label: '스크래치 만들기', stage: 'make', desc: '화면 안 편집기 + .sb3 제출' },
-  { kind: 'robot', label: '로봇 조립', stage: 'make', desc: '단계 체크 + 완성 사진' },
-  { kind: 'wrap', label: '정리·자기평가', stage: 'wrap', desc: '오늘 배운 것 + 별점 자기평가' },
-]
-const kindLabel = (k: Step['kind']) => KINDS.find(x => x.kind === k)?.label ?? k
 const SUBJECTS: { v: Subject; label: string }[] = [{ v: 'python', label: '파이썬' }, { v: 'c', label: 'C 언어' }, { v: 'scratch', label: '스크래치' }, { v: 'robot', label: '로봇 조립' }]
 const rid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 8)}`
 
@@ -34,11 +24,36 @@ export function toEmbed(url: string): string {
   return u
 }
 
-function blank(kind: Step['kind']): Step {
-  const k = KINDS.find(x => x.kind === kind)!
+type Kind = Step['kind']
+const KINDS: { kind: Kind; label: string; stage: Step['stage']; desc: string; icon: ReactNode; tone: string }[] = [
+  { kind: 'slide', label: '설명 카드', stage: 'concept', desc: '개념을 카드 몇 장으로 쉽게 설명해요', icon: <BookOpen size={16} />, tone: '#3B82F6' },
+  { kind: 'quiz', label: '확인 퀴즈', stage: 'concept', desc: '보기 4개 중 정답 고르기', icon: <HelpCircle size={16} />, tone: '#3B82F6' },
+  { kind: 'predict', label: '결과 예측', stage: 'predict', desc: '코드를 보고 결과를 맞혀요 (자신감 베팅)', icon: <Eye size={16} />, tone: '#8B5CF6' },
+  { kind: 'run', label: '직접 실행', stage: 'run', desc: '예시 코드를 실행해 보고 관찰해요', icon: <Play size={16} />, tone: '#8B5CF6' },
+  { kind: 'bug', label: '버그 찾기', stage: 'investigate', desc: '틀린 코드를 고쳐서 통과해요', icon: <Bug size={16} />, tone: '#F59E0B' },
+  { kind: 'parsons', label: '코드 퍼즐', stage: 'investigate', desc: '섞인 코드 줄을 순서대로 맞춰요', icon: <Puzzle size={16} />, tone: '#F59E0B' },
+  { kind: 'modify', label: '바꿔 보기', stage: 'modify', desc: '주어진 코드를 조금 바꿔 새 결과를 만들어요', icon: <Wand2 size={16} />, tone: '#F59E0B' },
+  { kind: 'mission', label: '미션 만들기', stage: 'make', desc: '스스로 코드를 짜고 자동 채점받아요', icon: <Rocket size={16} />, tone: '#10B981' },
+  { kind: 'scratch', label: '스크래치 작품', stage: 'make', desc: '화면 안 스크래치로 만들고 파일로 제출', icon: <Shapes size={16} />, tone: '#10B981' },
+  { kind: 'robot', label: '로봇 조립', stage: 'make', desc: '단계별로 체크하고 완성 사진 올리기', icon: <Bot size={16} />, tone: '#10B981' },
+  { kind: 'wrap', label: '정리·자기평가', stage: 'wrap', desc: '오늘 배운 것 정리 + 별점', icon: <Star size={16} />, tone: '#EC4899' },
+]
+const GROUPS: { title: string; sub: string; kinds: Kind[] }[] = [
+  { title: '알려주기', sub: '개념 설명과 확인', kinds: ['slide', 'quiz'] },
+  { title: '읽고 맞히기', sub: '코드를 보고 생각해요', kinds: ['predict', 'run'] },
+  { title: '고치고 바꾸기', sub: '코드를 만져 봐요', kinds: ['bug', 'parsons', 'modify'] },
+  { title: '스스로 만들기', sub: '배운 걸로 직접', kinds: ['mission', 'scratch', 'robot'] },
+  { title: '마무리', sub: '', kinds: ['wrap'] },
+]
+const kindInfo = (k: Kind) => KINDS.find(x => x.kind === k)!
+const kindLabel = (k: Kind) => kindInfo(k).label
+const STAGE_ORDER: Step['stage'][] = ['warmup', 'concept', 'predict', 'run', 'investigate', 'modify', 'make', 'wrap']
+
+function blank(kind: Kind): Step {
+  const k = kindInfo(kind)
   const base = { id: rid('st'), title: k.label, stage: k.stage }
   switch (kind) {
-    case 'slide': return { ...base, kind, cards: [{ head: '', body: '' }] }
+    case 'slide': return { ...base, kind, title: '오늘의 이야기', cards: [{ head: '', body: '' }] }
     case 'quiz': return { ...base, kind, question: '', options: ['', '', '', ''], answer: 0, explain: '' }
     case 'predict': return { ...base, kind, code: '', question: '이 코드를 실행하면 어떻게 나올까요?', options: ['', '', '', ''], answer: 0, explain: '' }
     case 'run': return { ...base, kind, code: '', stdin: '', prompt: '', tryThis: '' }
@@ -46,129 +61,307 @@ function blank(kind: Step['kind']): Step {
     case 'bug': case 'modify': case 'mission': return { ...base, kind, story: '', goal: '', starter: '', examples: [{ input: '', output: '' }], conditions: [], tests: [{ input: '', output: '' }], hints: ['', '', ''] }
     case 'scratch': return { ...base, kind, story: '', goal: '', checklist: [''] }
     case 'robot': return { ...base, kind, goal: '', parts: [{ title: '', body: '' }], photo: true }
-    case 'wrap': return { ...base, kind, points: [''] }
+    case 'wrap': return { ...base, kind, title: '오늘 배운 것', points: [''] }
   }
+}
+
+/** 아직 채우지 않은 곳 (학생 화면이 어색해지는 빈칸만) */
+export function missing(st: Step): string[] {
+  const m: string[] = []
+  const e = (v?: string) => !v || !v.trim()
+  if (e(st.title)) m.push('제목')
+  switch (st.kind) {
+    case 'slide': if (e(st.embedUrl) && st.cards.every(c => e(c.head) && e(c.body))) m.push('설명 내용'); break
+    case 'quiz': if (e(st.question)) m.push('질문'); if (st.options.some(e)) m.push('보기'); break
+    case 'predict': if (e(st.code)) m.push('코드'); if (st.options.some(e)) m.push('보기'); break
+    case 'run': if (e(st.code)) m.push('코드'); break
+    case 'parsons': if (e(st.goal)) m.push('목표'); if (st.lines.filter(l => !e(l)).length < 2) m.push('정답 코드'); break
+    case 'bug': case 'modify': case 'mission':
+      if (e(st.goal)) m.push('목표')
+      if (st.kind !== 'mission' && e(st.starter)) m.push(st.kind === 'bug' ? '틀린 코드' : '시작 코드')
+      if (!st.tests.some(t => !e(t.output))) m.push('채점 테스트'); break
+    case 'scratch': if (e(st.goal)) m.push('목표'); if (!st.checklist.some(c => !e(c))) m.push('확인 목록'); break
+    case 'robot': if (e(st.goal)) m.push('목표'); if (!st.parts.some(p => !e(p.title))) m.push('조립 단계'); break
+    case 'wrap': if (!st.points.some(p => !e(p))) m.push('배운 것'); break
+  }
+  return m
 }
 
 function putCourse(c: Course) { useStore.setState(s => ({ courses: s.courses.some(x => x.id === c.id) ? s.courses.map(x => x.id === c.id ? c : x) : [...s.courses, c] })) }
 const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const b = [...a];[b[i], b[j]] = [b[j], b[i]]; return b }
+const isMaterial = (l: Lesson) => l.steps[0]?.kind === 'slide' && !!(l.steps[0] as { embedUrl?: string }).embedUrl
 
 export default function CourseEditor() {
   const s = useStore()
   const courses = s.courses.filter(c => c.branchId === s.session?.branchId)
   const [cid, setCid] = useState(courses[0]?.id ?? '')
-  const course = courses.find(c => c.id === cid)
+  const course = courses.find(c => c.id === cid) ?? courses[0]
   const [lid, setLid] = useState(course?.lessons[0]?.id ?? '')
   const lesson = course?.lessons.find(l => l.id === lid) ?? course?.lessons[0]
-  const [edit, setEdit] = useState<Step | null>(null)
-  const [adding, setAdding] = useState(false)
   const [meta, setMeta] = useState<Course | null>(null)
-  const used = (c: Course) => s.progress.some(p => p.courseId === c.id)
-  const missing = seedCourses(s.session?.branchId ?? '').filter(x => !s.courses.some(c => c.id === x.id))
+  const [newWeek, setNewWeek] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const notLoaded = seedCourses(s.session?.branchId ?? '').filter(x => !s.courses.some(c => c.id === x.id))
 
   const saveLesson = (l: Lesson) => course && putCourse({ ...course, lessons: course.lessons.map(x => x.id === l.id ? l : x) })
   const newCourse = () => setMeta({ id: rid('course'), branchId: s.session!.branchId, title: '', subject: 'python', level: '', description: '', badge: { name: '', color: '#F4C77B' }, lessons: [], passRate: 0.8 })
-  const addLesson = () => {
-    if (!course) return
-    const week = (course.lessons.at(-1)?.week ?? 0) + 1
-    const l: Lesson = { id: rid('ls'), week, title: `${week}주차`, summary: '', steps: [blank('slide'), blank('wrap')] }
-    putCourse({ ...course, lessons: [...course.lessons, l] }); setLid(l.id)
-  }
+  const closePreview = () => { setPreview(false); useStore.setState(st => ({ progress: st.progress.filter(p => p.studentId !== '__preview'), learners: st.learners.filter(l => l.id !== '__preview') })) }
 
   return (
-    <div className="grid grid-cols-[260px_300px_1fr] gap-4 items-start">
-      <Card className="p-4">
-        <CardHead title="코스" right={<Button size="sm" icon={<Plus size={14} />} onClick={newCourse}>새 코스</Button>} />
-        <div className="mt-3 flex flex-col gap-1.5">
-          {courses.map(c => (
-            <button key={c.id} onClick={() => { setCid(c.id); setLid(c.lessons[0]?.id ?? '') }} className={`text-left px-3 py-2.5 rounded-xl border ${c.id === cid ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-sunken'}`}>
-              <div className="text-[14px] font-semibold">{c.title}</div>
-              <div className="text-[12px] text-muted">{SUBJECTS.find(x => x.v === c.subject)?.label} · {c.lessons.length}주차</div>
-            </button>
-          ))}
+    <div className="grid gap-4">
+      {/* 코스 고르기 */}
+      <div className="flex items-center gap-2 flex-wrap">
+        {courses.map(c => (
+          <button key={c.id} onClick={() => { setCid(c.id); setLid(c.lessons[0]?.id ?? '') }}
+            className={`h-10 px-4 rounded-full border text-[14px] font-semibold transition-colors ${c.id === course?.id ? 'bg-accent text-accent-ink border-accent' : 'bg-surface border-line hover:border-accent'}`}>
+            {c.title}<span className="ml-1.5 font-normal opacity-70">{c.lessons.length}주차</span>
+          </button>
+        ))}
+        <button onClick={newCourse} className="h-10 px-4 rounded-full border border-dashed border-line text-[14px] text-muted hover:text-ink hover:border-accent flex items-center gap-1"><Plus size={15} />새 코스</button>
+        {notLoaded.length > 0 && <button onClick={() => { useStore.setState(st => ({ courses: [...st.courses, ...notLoaded] })); s.toast({ title: `기본 코스 ${notLoaded.length}개를 추가했어요`, tone: 'good' }) }} className="h-10 px-4 rounded-full text-[13px] text-accent hover:bg-accent-soft flex items-center gap-1"><Sparkles size={14} />기본 코스 불러오기</button>}
+        {course && <button onClick={() => setMeta(course)} className="ml-auto h-10 px-3 rounded-lg text-[13px] text-muted hover:text-ink hover:bg-sunken flex items-center gap-1.5"><Settings2 size={15} />코스 정보 · 수료 배지</button>}
+      </div>
+
+      {!course ? (
+        <div className="rounded-2xl border border-dashed border-line p-12 text-center">
+          <div className="text-[18px] font-bold">아직 코스가 없어요</div>
+          <div className="text-[14px] text-muted mt-1">위의 <b>기본 코스 불러오기</b>로 샘플을 가져오거나 <b>새 코스</b>를 만들어 주세요.</div>
         </div>
-        {missing.length > 0 && <button className="mt-3 w-full text-left px-3 py-2.5 rounded-xl border border-dashed border-line hover:border-accent hover:bg-sunken" onClick={() => { useStore.setState(st => ({ courses: [...st.courses, ...missing] })); s.toast({ title: `기본 코스 ${missing.length}개를 추가했어요`, tone: 'good' }) }}>
-          <div className="text-[13px] font-semibold flex items-center gap-1.5"><Plus size={14} />기본 코스 불러오기</div>
-          <div className="text-[12px] text-muted mt-0.5 leading-snug">{missing.map(m => m.title).join(' · ')}</div>
-        </button>}
-      </Card>
+      ) : (
+        <div className="grid gap-4 items-start" style={{ gridTemplateColumns: '280px minmax(0,1fr)' }}>
+          {/* 주차 목록 */}
+          <div className="grid gap-2">
+            {course.lessons.map((l, i) => {
+              const todo = l.steps.reduce((n, st) => n + missing(st).length, 0)
+              const on = l.id === lesson?.id
+              return (
+                <div key={l.id} className={`group rounded-2xl border p-3.5 cursor-pointer transition-colors ${on ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:border-accent'}`} onClick={() => setLid(l.id)}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-bold text-accent">{l.week}주차</span>
+                    <span className="flex opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button aria-label="위로" className="p-1 text-faint hover:text-ink" onClick={e => { e.stopPropagation(); putCourse({ ...course, lessons: move(course.lessons, i, -1) }) }}><ArrowUp size={14} /></button>
+                      <button aria-label="아래로" className="p-1 text-faint hover:text-ink" onClick={e => { e.stopPropagation(); putCourse({ ...course, lessons: move(course.lessons, i, 1) }) }}><ArrowDown size={14} /></button>
+                    </span>
+                  </div>
+                  <div className="text-[15px] font-semibold mt-0.5 leading-snug">{l.title || '제목 없음'}</div>
+                  <div className="flex items-center gap-2 mt-2 text-[12px]">
+                    <span className="text-muted">활동 {l.steps.length}개{isMaterial(l) ? ' · PPT' : ''}</span>
+                    {todo ? <span className="text-amber-600 flex items-center gap-1"><AlertCircle size={12} />채울 곳 {todo}</span> : <span className="text-emerald-600 flex items-center gap-1"><CheckCircle2 size={12} />완성</span>}
+                  </div>
+                </div>
+              )
+            })}
+            <button onClick={() => setNewWeek(true)} className="rounded-2xl border border-dashed border-line p-3.5 text-[14px] font-semibold text-muted hover:text-ink hover:border-accent flex items-center justify-center gap-1.5"><Plus size={16} />새 주차 만들기</button>
+          </div>
 
-      <Card className="p-4">
-        {course ? <>
-          <CardHead title={course.title} sub={`배지 ${course.badge.name || '-'} · 수료 기준 ${Math.round(course.passRate * 100)}%`} right={<Button size="sm" icon={<Pencil size={13} />} onClick={() => setMeta(course)}>정보</Button>} />
-          <div className="mt-3 flex flex-col gap-1.5">
-            {course.lessons.map((l, i) => (
-              <div key={l.id} className={`flex items-center gap-1 px-3 py-2 rounded-xl border ${l.id === lesson?.id ? 'border-accent bg-accent-soft' : 'border-line'}`}>
-                <button className="flex-1 text-left" onClick={() => setLid(l.id)}>
-                  <div className="text-[12px] text-muted">{l.week}주차 · 스텝 {l.steps.length}개</div>
-                  <div className="text-[14px] font-semibold">{l.title}</div>
-                </button>
-                <button aria-label="위로" className="p-1 text-faint hover:text-ink" onClick={() => putCourse({ ...course, lessons: move(course.lessons, i, -1) })}><ArrowUp size={14} /></button>
-                <button aria-label="아래로" className="p-1 text-faint hover:text-ink" onClick={() => putCourse({ ...course, lessons: move(course.lessons, i, 1) })}><ArrowDown size={14} /></button>
-              </div>
-            ))}
-            <Button size="sm" icon={<Plus size={14} />} onClick={addLesson}>주차 추가</Button>
-          </div>
-        </> : <div className="text-[14px] text-muted py-6 text-center">왼쪽에서 코스를 고르거나 새로 만들어 주세요</div>}
-      </Card>
-
-      <Card className="p-5">
-        {lesson && course ? <>
-          <div className="grid grid-cols-[110px_1fr] gap-3 mb-4">
-            <Field label="주차"><Input type="number" min={1} value={lesson.week} onChange={e => saveLesson({ ...lesson, week: +e.target.value || 1 })} /></Field>
-            <Field label="제목"><Input value={lesson.title} onChange={e => saveLesson({ ...lesson, title: e.target.value })} /></Field>
-          </div>
-          <Field label="한 줄 소개 (학생 화면에 보여요)"><Input value={lesson.summary} onChange={e => saveLesson({ ...lesson, summary: e.target.value })} /></Field>
-          <div className="flex items-center justify-between mt-5 mb-2">
-            <div className="text-[13px] font-semibold text-ink">수업 순서</div>
-            <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => setAdding(true)}>스텝 추가</Button>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            {lesson.steps.map((st, i) => (
-              <div key={st.id} className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-line">
-                <span className="w-6 text-center text-[12px] text-faint font-semibold">{i + 1}</span>
-                <Pill tone="neutral">{kindLabel(st.kind)}</Pill>
-                <button className="flex-1 text-left text-[14px] font-medium truncate" onClick={() => setEdit(st)}>{st.title}</button>
-                <button aria-label="위로" className="p-1 text-faint hover:text-ink" onClick={() => saveLesson({ ...lesson, steps: move(lesson.steps, i, -1) })}><ArrowUp size={14} /></button>
-                <button aria-label="아래로" className="p-1 text-faint hover:text-ink" onClick={() => saveLesson({ ...lesson, steps: move(lesson.steps, i, 1) })}><ArrowDown size={14} /></button>
-                <button aria-label="복제" className="p-1 text-faint hover:text-ink" onClick={() => { const c = { ...structuredClone(st), id: rid('st'), title: st.title + ' (복사)' }; const a = [...lesson.steps]; a.splice(i + 1, 0, c); saveLesson({ ...lesson, steps: a }) }}><Copy size={14} /></button>
-                <button aria-label="편집" className="p-1 text-faint hover:text-ink" onClick={() => setEdit(st)}><Pencil size={14} /></button>
-                <button aria-label="삭제" className="p-1 text-faint hover:text-rose-600" onClick={() => { if (confirm(`'${st.title}' 스텝을 지울까요?`)) saveLesson({ ...lesson, steps: lesson.steps.filter(x => x.id !== st.id) }) }}><Trash2 size={14} /></button>
-              </div>
-            ))}
-          </div>
-          <div className="flex justify-between mt-5">
-            <div className="text-[12px] text-muted">바꾼 내용은 바로 저장되고, 학생 화면에도 바로 반영돼요.</div>
-            <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} onClick={() => {
-              if (used(course) && !confirm('이미 학생 기록이 있는 코스예요. 이 주차를 지워도 기록은 남지만 학생 화면에서 사라져요. 계속할까요?')) return
-              if (!used(course) && !confirm(`'${lesson.title}'를 지울까요?`)) return
-              putCourse({ ...course, lessons: course.lessons.filter(x => x.id !== lesson.id) }); setLid(course.lessons[0]?.id ?? '')
-            }}>이 주차 삭제</Button>
-          </div>
-        </> : <div className="text-[14px] text-muted py-10 text-center">주차를 추가하면 여기서 수업 순서를 만들 수 있어요</div>}
-      </Card>
-
-      <Modal open={adding} onClose={() => setAdding(false)} title="어떤 활동을 넣을까요?" sub="PRIMM 순서: 예측 → 실행 → 탐구 → 바꾸기 → 만들기" width={640}>
-        <div className="grid grid-cols-2 gap-2">
-          {KINDS.map(k => (
-            <button key={k.kind} className="text-left p-3 rounded-xl border border-line hover:border-accent" onClick={() => {
-              if (!lesson) return
-              const st = blank(k.kind); const a = [...lesson.steps]; const wi = a.findIndex(x => x.kind === 'wrap')
-              if (k.kind !== 'wrap' && wi >= 0) a.splice(wi, 0, st); else a.push(st)
-              saveLesson({ ...lesson, steps: a }); setAdding(false); setEdit(st)
-            }}>
-              <div className="text-[14px] font-semibold">{k.label}</div><div className="text-[12px] text-muted mt-0.5">{k.desc}</div>
-            </button>
-          ))}
+          {/* 주차 편집 */}
+          {lesson ? <WeekEditor key={lesson.id} lesson={lesson} subject={course.subject} onSave={saveLesson} onPreview={() => setPreview(true)}
+            onDelete={() => {
+              if (!confirm(`'${lesson.week}주차 ${lesson.title}'를 지울까요?${s.progress.some(p => p.lessonId === lesson.id) ? '\n학생 기록은 남지만 학생 화면에서 사라져요.' : ''}`)) return
+              putCourse({ ...course, lessons: course.lessons.filter(x => x.id !== lesson.id) }); setLid('')
+            }} />
+            : <div className="rounded-2xl border border-dashed border-line p-12 text-center text-muted">왼쪽에서 <b>새 주차 만들기</b>를 눌러 첫 수업을 만들어 보세요.</div>}
         </div>
-      </Modal>
+      )}
 
-      {edit && lesson && <StepForm key={edit.id} step={edit} subject={course!.subject} onClose={() => setEdit(null)} onSave={st => { saveLesson({ ...lesson, steps: lesson.steps.map(x => x.id === st.id ? st : x) }); setEdit(null); s.toast({ title: '스텝을 저장했어요', tone: 'good' }) }} />}
+      {newWeek && course && <NewWeek week={(course.lessons.at(-1)?.week ?? 0) + 1} subject={course.subject} onClose={() => setNewWeek(false)} onCreate={l => { putCourse({ ...course, lessons: [...course.lessons, l] }); setLid(l.id); setNewWeek(false) }} />}
       {meta && <CourseMeta course={meta} onClose={() => setMeta(null)} onSave={c => { putCourse(c); setCid(c.id); setMeta(null) }} onDelete={courses.some(c => c.id === meta.id) ? () => {
         if (s.classCourses.some(x => x.courseId === meta.id)) { alert('반에 배정된 코스는 지울 수 없어요. 먼저 코스 배정에서 빼 주세요.'); return }
         if (!confirm(`'${meta.title}' 코스를 지울까요?`)) return
         useStore.setState(st => ({ courses: st.courses.filter(c => c.id !== meta.id) })); setMeta(null); setCid('')
       } : undefined} />}
+      {preview && course && lesson && <PreviewPlayer course={course} lesson={lesson} onClose={closePreview} />}
+    </div>
+  )
+}
+
+function NewWeek({ week, subject, onClose, onCreate }: { week: number; subject: Subject; onClose: () => void; onCreate: (l: Lesson) => void }) {
+  const [title, setTitle] = useState('')
+  const [tpl, setTpl] = useState<'primm' | 'simple'>('primm')
+  const kinds: Kind[] = tpl === 'simple' ? ['slide', 'wrap']
+    : subject === 'scratch' ? ['slide', 'quiz', 'scratch', 'wrap']
+    : subject === 'robot' ? ['slide', 'robot', 'wrap']
+    : ['slide', 'quiz', 'predict', 'run', 'bug', 'mission', 'wrap']
+  return (
+    <Modal open onClose={onClose} title={`${week}주차 만들기`} width={620}
+      footer={<><Button onClick={onClose}>취소</Button><Button variant="primary" disabled={!title.trim()} onClick={() => onCreate({ id: rid('ls'), week, title: title.trim(), summary: '', steps: kinds.map(blank) })}>만들기</Button></>}>
+      <div className="grid gap-5">
+        <Field label="이번 주 수업 제목"><Input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="예: 컴퓨터와 첫 대화 — 출력과 입력" /></Field>
+        <div>
+          <div className="text-[13px] font-semibold mb-2">어떻게 시작할까요?</div>
+          <div className="grid grid-cols-2 gap-3">
+            {([['primm', '기본 틀로 시작 (추천)', '자주 쓰는 활동이 순서대로 들어가 있어요. 빈칸만 채우면 돼요.'], ['simple', '빈 수업으로 시작', 'PPT와 정리만 있어요. 활동은 직접 골라 넣어요.']] as const).map(([v, t, d]) => (
+              <button key={v} onClick={() => setTpl(v)} className={`text-left p-4 rounded-xl border-2 transition-colors ${tpl === v ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent'}`}>
+                <div className="text-[14px] font-bold">{t}</div><div className="text-[12.5px] text-muted mt-1 leading-relaxed">{d}</div>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 mt-3 text-[12px] text-muted">
+            들어가는 활동:{kinds.map((k, i) => <span key={i} className="px-2 py-0.5 rounded-full bg-sunken text-ink">{k === 'slide' ? 'PPT·설명' : kindLabel(k)}</span>)}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function WeekEditor({ lesson, subject, onSave, onPreview, onDelete }: { lesson: Lesson; subject: Subject; onSave: (l: Lesson) => void; onPreview: () => void; onDelete: () => void }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
+  const material = lesson.steps[0]?.kind === 'slide' ? lesson.steps[0] : null
+  const acts = lesson.steps.filter(st => st !== material || !(material.kind === 'slide' && material.embedUrl))
+  const setStep = (st: Step) => onSave({ ...lesson, steps: lesson.steps.map(x => x.id === st.id ? st : x) })
+  const setPpt = (url: string) => {
+    const embedUrl = toEmbed(url) || undefined
+    if (material) setStep({ ...material, embedUrl, title: material.title || '오늘의 수업' })
+    else onSave({ ...lesson, steps: [{ ...(blank('slide') as Extract<Step, { kind: 'slide' }>), title: '오늘의 수업', embedUrl }, ...lesson.steps] })
+  }
+  const add = (k: Kind) => {
+    const st = blank(k), steps = [...lesson.steps]
+    const at = steps.findIndex(x => STAGE_ORDER.indexOf(x.stage) > STAGE_ORDER.indexOf(st.stage))
+    steps.splice(at < 0 ? steps.length : at, 0, st)
+    onSave({ ...lesson, steps }); setPicking(false); setOpen(st.id)
+  }
+  const embed = material?.kind === 'slide' ? material.embedUrl : undefined
+
+  return (
+    <div className="grid gap-4 min-w-0">
+      {/* 머리 */}
+      <div className="rounded-2xl border border-line bg-surface p-5">
+        <div className="flex items-start gap-3">
+          <div className="w-[72px] shrink-0"><div className="text-[11px] text-muted mb-1">주차</div><Input type="number" min={1} value={lesson.week} onChange={e => onSave({ ...lesson, week: +e.target.value || 1 })} /></div>
+          <div className="flex-1 min-w-0"><div className="text-[11px] text-muted mb-1">수업 제목</div><Input value={lesson.title} onChange={e => onSave({ ...lesson, title: e.target.value })} className="font-semibold" /></div>
+          <div className="pt-5 flex gap-2 shrink-0">
+            <Button variant="primary" icon={<MonitorPlay size={15} />} onClick={onPreview}>학생 화면으로 보기</Button>
+            <Button variant="ghost" icon={<Trash2 size={14} />} onClick={onDelete} aria-label="주차 삭제" />
+          </div>
+        </div>
+        <div className="mt-3"><div className="text-[11px] text-muted mb-1">한 줄 소개 <span className="text-faint">· 학생 수업 목록에 보여요</span></div><Input value={lesson.summary} onChange={e => onSave({ ...lesson, summary: e.target.value })} placeholder="예: print()로 화면에 글자를 보여 주고, input()으로 대답을 받아요" /></div>
+      </div>
+
+      {/* ① 수업 자료 */}
+      <section className="rounded-2xl border border-line bg-surface p-5">
+        <SectionTitle n={1} title="수업 자료 (PPT)" sub="학생이 수업 처음에 보는 슬라이드예요. 링크만 붙여 넣으면 돼요." />
+        <div className="grid gap-4 mt-4" style={{ gridTemplateColumns: embed ? 'minmax(0,1fr) 320px' : '1fr' }}>
+          <div className="grid gap-2 content-start">
+            <div className="relative">
+              <Link2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
+              <Input value={embed ?? ''} onChange={e => setPpt(e.target.value)} placeholder="구글 슬라이드 또는 Canva 링크를 여기에 붙여 넣으세요" className="pl-9 h-11" />
+            </div>
+            {embed ? <div className="flex items-center gap-3 text-[13px]"><span className="text-emerald-600 flex items-center gap-1"><CheckCircle2 size={14} />연결됨</span><button className="text-muted hover:text-ink underline" onClick={() => setPpt('')}>링크 빼기</button></div>
+              : <details className="text-[13px] text-muted">
+                  <summary className="cursor-pointer hover:text-ink">링크는 어디서 얻나요?</summary>
+                  <ul className="mt-2 grid gap-1 pl-4 list-disc leading-relaxed">
+                    <li><b>구글 슬라이드</b>: 파일 → 공유 → <b>웹에 게시</b> → 게시 → 나온 링크 복사 (가장 빠르고 애니메이션도 돼요)</li>
+                    <li><b>Canva</b>: 공유 → <b>보기 전용 링크</b> 복사</li>
+                    <li>PPT 파일은 구글 드라이브에 올려 구글 슬라이드로 연 뒤 위 방법으로 게시해요.</li>
+                    <li>PPT 없이 쓰려면 아래 활동에서 <b>설명 카드</b>를 추가하세요.</li>
+                  </ul>
+                </details>}
+          </div>
+          {embed && <iframe title="PPT 미리보기" src={embed} className="w-full aspect-video rounded-xl border border-line bg-sunken" />}
+        </div>
+      </section>
+
+      {/* ② 수업 활동 */}
+      <section className="rounded-2xl border border-line bg-surface p-5">
+        <SectionTitle n={2} title="수업 활동" sub="학생은 위에서부터 차례로 해요. 카드를 누르면 바로 내용을 채울 수 있어요. 바꾼 내용은 자동 저장돼요." />
+        <div className="grid gap-2 mt-4">
+          {acts.map(st => {
+            const i = lesson.steps.indexOf(st), k = kindInfo(st.kind), miss = missing(st), isOpen = open === st.id
+            return (
+              <div key={st.id} className={`rounded-xl border transition-colors ${isOpen ? 'border-accent shadow-sm' : 'border-line hover:border-accent'}`}>
+                <div className="flex items-center gap-3 px-3.5 py-3 cursor-pointer" onClick={() => setOpen(isOpen ? null : st.id)}>
+                  <span className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style={{ background: k.tone }}>{k.icon}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="text-[11.5px] font-semibold" style={{ color: k.tone }}>{k.label}</span>
+                    <span className="block text-[14.5px] font-semibold truncate">{st.title || <span className="text-faint font-normal">제목을 정해 주세요</span>}</span>
+                  </span>
+                  {miss.length ? <span className="text-[12px] text-amber-600 flex items-center gap-1 shrink-0"><AlertCircle size={13} />{miss.join(', ')} 채우기</span> : <span className="text-[12px] text-emerald-600 flex items-center gap-1 shrink-0"><CheckCircle2 size={13} />완성</span>}
+                  <span className="flex shrink-0" onClick={e => e.stopPropagation()}>
+                    <button aria-label="위로" title="위로" className="p-1.5 text-faint hover:text-ink" onClick={() => onSave({ ...lesson, steps: move(lesson.steps, i, -1) })}><ArrowUp size={14} /></button>
+                    <button aria-label="아래로" title="아래로" className="p-1.5 text-faint hover:text-ink" onClick={() => onSave({ ...lesson, steps: move(lesson.steps, i, 1) })}><ArrowDown size={14} /></button>
+                    <button aria-label="복제" title="복제" className="p-1.5 text-faint hover:text-ink" onClick={() => { const c = { ...structuredClone(st), id: rid('st'), title: st.title + ' (복사)' }; const a = [...lesson.steps]; a.splice(i + 1, 0, c); onSave({ ...lesson, steps: a }) }}><Copy size={14} /></button>
+                    <button aria-label="삭제" title="삭제" className="p-1.5 text-faint hover:text-rose-600" onClick={() => { if (confirm(`'${st.title || k.label}' 활동을 지울까요?`)) onSave({ ...lesson, steps: lesson.steps.filter(x => x.id !== st.id) }) }}><Trash2 size={14} /></button>
+                  </span>
+                  <ChevronDown size={16} className={`text-faint transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                </div>
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
+                      <div className="border-t border-line px-4 py-4 grid gap-3 bg-sunken/40">
+                        <Tip kind={st.kind} />
+                        <Field label="제목 (학생에게 보이는 이름)"><Input value={st.title} onChange={e => setStep({ ...st, title: e.target.value })} placeholder={k.label} /></Field>
+                        <Body st={st} set={p => setStep({ ...st, ...p } as Step)} subject={subject} />
+                        <div className="flex justify-end"><Button size="sm" onClick={() => setOpen(null)}>접기</Button></div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )
+          })}
+
+          {!picking ? (
+            <button onClick={() => setPicking(true)} className="rounded-xl border border-dashed border-line py-3.5 text-[14px] font-semibold text-muted hover:text-ink hover:border-accent flex items-center justify-center gap-1.5"><Plus size={16} />활동 추가하기</button>
+          ) : (
+            <div className="rounded-xl border border-accent p-4">
+              <div className="flex items-center justify-between mb-3"><div className="text-[14px] font-bold">어떤 활동을 넣을까요?</div><button aria-label="닫기" className="p-1 text-faint hover:text-ink" onClick={() => setPicking(false)}><X size={16} /></button></div>
+              <div className="grid gap-3">
+                {GROUPS.map(g => (
+                  <div key={g.title}>
+                    <div className="text-[12px] text-muted mb-1.5"><b className="text-ink">{g.title}</b>{g.sub && ` · ${g.sub}`}</div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {g.kinds.filter(k => subject === 'python' || subject === 'c' ? !['scratch', 'robot'].includes(k) : true).map(kk => { const k = kindInfo(kk); return (
+                        <button key={kk} onClick={() => add(kk)} className="text-left p-3 rounded-lg border border-line hover:border-accent hover:bg-sunken flex gap-2.5">
+                          <span className="w-7 h-7 rounded-md flex items-center justify-center text-white shrink-0" style={{ background: k.tone }}>{k.icon}</span>
+                          <span><span className="block text-[13.5px] font-semibold">{k.label}</span><span className="block text-[12px] text-muted leading-snug mt-0.5">{k.desc}</span></span>
+                        </button>
+                      ) })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="text-[12px] text-faint mt-3">새 활동은 수업 흐름(알려주기 → 맞히기 → 고치기 → 만들기 → 마무리)에 맞는 자리에 자동으로 들어가요.</div>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function SectionTitle({ n, title, sub }: { n: number; title: string; sub: string }) {
+  return <div className="flex items-start gap-3"><span className="w-7 h-7 rounded-full bg-accent text-accent-ink text-[13px] font-bold flex items-center justify-center shrink-0">{n}</span><div><div className="text-[16px] font-bold">{title}</div><div className="text-[13px] text-muted mt-0.5">{sub}</div></div></div>
+}
+
+const TIPS: Partial<Record<Kind, string>> = {
+  slide: 'PPT 없이 카드 몇 장으로 설명할 때 써요. 카드 한 장에 한 가지 생각만, 짧게!',
+  quiz: '방금 배운 걸 바로 확인해요. 헷갈리기 쉬운 보기를 섞으면 더 좋아요.',
+  predict: '실행하기 전에 결과를 먼저 맞혀 보게 해요. 학생은 자신감을 걸고 맞히면 보너스를 받아요.',
+  run: '코드를 직접 실행해 보고 무엇이 일어나는지 관찰해요. "이것도 해 봐요"에 작은 도전을 적어 주세요.',
+  bug: '일부러 틀린 코드를 주고 고치게 해요. 테스트를 통과하면 성공이에요.',
+  parsons: '정답 코드를 한 줄씩 적으면 학생에게는 섞여서 보여요.',
+  modify: '돌아가는 코드를 주고 조금 바꿔서 새 결과를 만들게 해요.',
+  mission: '빈 칸에서 스스로 만들어요. 테스트(입력 → 기대 출력)로 자동 채점돼요. 막히면 힌트가 3단계로 열려요.',
+  scratch: '화면 안 스크래치 편집기에서 만들고 .sb3 파일로 제출해요.',
+  robot: '설명서 단계를 하나씩 체크하고 완성 사진을 올려요.',
+  wrap: '오늘 배운 핵심을 2~3줄로 적어 주세요. 학생은 쉬웠는지 어려웠는지 고르고 수업을 마쳐요.',
+}
+function Tip({ kind }: { kind: Kind }) {
+  const t = TIPS[kind]; if (!t) return null
+  return <div className="text-[13px] leading-relaxed rounded-lg px-3 py-2 bg-accent-soft text-ink flex gap-2"><Sparkles size={15} className="text-accent shrink-0 mt-0.5" />{t}</div>
+}
+
+function PreviewPlayer({ course, lesson, onClose }: { course: Course; lesson: Lesson; onClose: () => void }) {
+  const mc: MyCourse = { cc: { id: '__preview_cc', classId: '', courseId: course.id, start: '', end: '', openMode: 'all', openedLessons: [] }, course, className: '미리보기', daysLeft: 30, open: () => true }
+  return (
+    <div className="fixed inset-0 z-[70]">
+      <div className="ec" style={{ height: '100%' }}><Player studentId="__preview" mc={mc} lesson={lesson} onExit={onClose} onCert={() => {}} /></div>
+      <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-3 rounded-full bg-black/80 text-white text-[13px] pl-4 pr-1.5 py-1.5 shadow-lg">
+        미리보기예요 · 학생 기록에 저장되지 않아요
+        <button className="rounded-full bg-white text-black px-3 py-1 font-semibold" onClick={onClose}>닫기</button>
+      </div>
     </div>
   )
 }
@@ -222,20 +415,7 @@ function Options({ options, answer, onChange }: { options: string[]; answer: num
   )
 }
 
-function StepForm({ step, subject, onClose, onSave }: { step: Step; subject: Subject; onClose: () => void; onSave: (s: Step) => void }) {
-  const [st, setSt] = useState<Step>(structuredClone(step))
-  const set = (p: Partial<Step>) => setSt(x => ({ ...x, ...p }) as Step)
-  return (
-    <Modal open onClose={onClose} title={`${kindLabel(st.kind)} 편집`} width={760} footer={<><Button onClick={onClose}>취소</Button><Button variant="primary" onClick={() => onSave(st)}>저장</Button></>}>
-      <div className="grid gap-3 max-h-[66vh] overflow-auto pr-1">
-        <Field label="제목 (학생에게 보이는 이름)"><Input value={st.title} onChange={e => set({ title: e.target.value })} /></Field>
-        <Body st={st} set={set} subject={subject} />
-      </div>
-    </Modal>
-  )
-}
-
-function Body({ st, set, subject }: { st: Step; set: (p: Partial<Step>) => void; subject: Subject }) {
+export function Body({ st, set, subject }: { st: Step; set: (p: Partial<Step>) => void; subject: Subject }) {
   switch (st.kind) {
     case 'slide': return <>
       <Field label="구글 슬라이드 · Canva 링크 (붙여넣으면 수업용 링크로 바뀌어요)" hint="구글 슬라이드: 파일 → 공유 → 웹에 게시 링크가 가장 빨라요. 비워 두면 아래 카드로 설명해요.">
