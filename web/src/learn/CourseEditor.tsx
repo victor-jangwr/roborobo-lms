@@ -1,7 +1,7 @@
 // 선생님용 수업 만들기: 코스 → 주차 → ① 수업 자료(PPT) ② 수업 활동 — 카드를 눌러 바로 채우는 방식
 import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Bot, Bug, CheckCircle2, ChevronDown, Copy, Eye, HelpCircle, Link2, MonitorPlay, Play, Plus, Puzzle, Rocket, Settings2, Shapes, Sparkles, Star, Trash2, Wand2, X, FlaskConical } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Field, Input, Modal, Pill, Select } from '../components/ui'
 import { useStore } from '../lib/store'
 import type { MyCourse } from './actions'
@@ -10,7 +10,8 @@ import Player from './Player'
 import { courseToFile, download, fileToCourse } from './courseFile'
 import { Download, Upload, Loader2 } from 'lucide-react'
 import { runTests, type TestResult } from './python'
-import { fileToSmallImage, hostCourseImages, uploadImage } from './images'
+import { fileToSmallImage, hostCourseImages, inlineImageCount, lastHostError, shrinkData, uploadImage } from './images'
+import { isCloud } from '../lib/cloud'
 import { ImageOff, ImagePlus } from 'lucide-react'
 import type { CodeStep, Course, Lesson, Step, StepKey, Subject, TestCase } from './types'
 import './learn.css'
@@ -109,6 +110,20 @@ export default function CourseEditor() {
   const [imp, setImp] = useState<{ course: Course; keys: StepKey[]; name: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const notLoaded = seedCourses(s.session?.branchId ?? '').filter(x => !s.courses.some(c => c.id === x.id))
+  // 파일째 들어 있는 설명 그림을 서버 보관함으로 옮겨 수업 데이터를 가볍게 (편집 화면을 열면 자동으로 한 번)
+  const inline = courses.reduce((n, c) => n + inlineImageCount(c), 0)
+  const [hosting, setHosting] = useState<'idle' | 'busy' | 'missing'>('idle')
+  const moveImages = async () => {
+    if (!isCloud || !s.session?.branchId) return
+    setHosting('busy')
+    for (const c of useStore.getState().courses.filter(x => x.branchId === s.session?.branchId && inlineImageCount(x) > 0)) {
+      const r = await hostCourseImages(c, c.branchId).catch(() => null)
+      if (r?.uploaded) { const cur = useStore.getState().courses.find(x => x.id === c.id); if (cur) putCourse({ ...cur, lessons: r.course.lessons }) }
+      if (r && r.kept) break
+    }
+    setHosting(lastHostError === 'missing' ? 'missing' : 'idle')
+  }
+  useEffect(() => { if (inline > 0 && hosting === 'idle') void moveImages() }, [inline > 0]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveLesson = (l: Lesson) => course && putCourse({ ...course, lessons: course.lessons.map(x => x.id === l.id ? l : x) })
   const newCourse = () => setMeta({ id: rid('course'), branchId: s.session!.branchId, title: '', subject: 'python', level: '', description: '', badge: { name: '', color: '#F4C77B' }, lessons: [], passRate: 0.8 })
@@ -116,6 +131,11 @@ export default function CourseEditor() {
 
   return (
     <div className="grid gap-4">
+      {inline > 0 && isCloud && <div className={`rounded-xl px-4 py-3 text-[13.5px] flex items-center gap-3 ${hosting === 'missing' ? 'bg-amber-50 text-amber-800' : 'bg-sunken text-muted'}`}>
+        {hosting === 'busy' ? <><Loader2 size={14} className="animate-spin" /> 설명 그림 {inline}장을 서버 그림 보관함으로 옮기는 중이에요. 끝나면 수업이 훨씬 빨리 열려요.</>
+          : hosting === 'missing' ? <><AlertCircle size={15} /> <span className="flex-1">설명 그림 {inline}장이 수업 데이터 안에 들어 있어 수업이 느리게 열려요. Supabase SQL Editor에서 <b>supabase/setup.sql</b>을 다시 실행한 뒤 아래 버튼을 눌러 주세요.</span><Button size="sm" variant="primary" onClick={() => { void moveImages() }}>그림 옮기기</Button></>
+          : <><span className="flex-1">설명 그림 {inline}장이 아직 수업 데이터 안에 있어요.</span><Button size="sm" onClick={() => { void moveImages() }}>그림 옮기기</Button></>}
+      </div>}
       {/* 코스 고르기 */}
       <div className="flex items-center gap-2 flex-wrap">
         {courses.map(c => (
@@ -415,7 +435,7 @@ function CardImage({ image, onChange }: { image?: string; onChange: (v: string |
     if (!f) return
     setBusy(true)
     try {
-      const data = await fileToSmallImage(f)
+      const data = await shrinkData(await fileToSmallImage(f))
       const url = await uploadImage(data, useStore.getState().session?.branchId ?? '')
       onChange(url ?? data)
     } catch { /* 그림이 아닌 파일 */ } finally { setBusy(false); if (ref.current) ref.current.value = '' }

@@ -21,14 +21,47 @@ async function hashOf(blob: Blob): Promise<string> {
   } catch { return Math.random().toString(36).slice(2, 14) }
 }
 
+/** 그림을 가로 최대 max px 의 WebP 로 다시 줄입니다 (보통 JPEG 의 1/2~1/3 크기). 브라우저가 WebP 를 못 만들면 원본 그대로. */
+export function shrinkData(data: string, max = 1100, q = 0.8): Promise<string> {
+  return new Promise(ok => {
+    const img = new Image()
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height))
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k)
+      const g = cv.getContext('2d'); if (!g) return ok(data)
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height)
+      const w = cv.toDataURL('image/webp', q)
+      ok(w.startsWith('data:image/webp') && w.length < data.length ? w : data)
+    }
+    img.onerror = () => ok(data)
+    img.src = data
+  })
+}
+
+/** 마지막 업로드 결과: 보관함이 없으면 'missing' (setup.sql 실행 전) */
+export let lastHostError: 'missing' | 'other' | null = null
+
 /** 그림 하나를 보관함에 올리고 주소를 돌려줍니다. 실패하면 null */
 export async function uploadImage(data: string, branchId: string): Promise<string | null> {
   if (!cloud || !branchId) return null
-  const b = dataToBlob(data); if (!b) return null
+  const b = dataToBlob(await shrinkData(data)); if (!b) return null
   const path = `${branchId}/${await hashOf(b.blob)}.${b.ext}`
   const { error } = await cloud.storage.from(IMAGE_BUCKET).upload(path, b.blob, { contentType: b.blob.type, upsert: true, cacheControl: '31536000' })
-  if (error) return null
+  if (error) { lastHostError = /bucket|not found/i.test(error.message) ? 'missing' : 'other'; return null }
+  lastHostError = null
   return cloud.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl
+}
+
+/** 코스 안에 아직 파일째 들어 있는 그림 수 */
+export const inlineImageCount = (c: Course) => c.lessons.reduce((n, l) => n + l.steps.reduce((m, s) => m + (s.kind === 'slide' ? s.cards.filter(x => x.image?.startsWith('data:')).length : 0), 0), 0)
+
+/** 수업을 열 때 그 주차 설명 그림을 한꺼번에 미리 받아 둡니다 (카드를 넘길 때 기다리지 않게) */
+const warmed = new Set<string>()
+export function preloadLessonImages(steps: { kind: string; cards?: SlideCard[] }[]) {
+  for (const s of steps) if (s.kind === 'slide') for (const c of s.cards ?? []) {
+    if (!c.image || c.image.startsWith('data:') || warmed.has(c.image)) continue
+    warmed.add(c.image); const im = new Image(); im.decoding = 'async'; im.src = c.image
+  }
 }
 
 /** 코스 안 모든 설명 카드의 파일째 그림을 보관함 주소로 바꿉니다. 올린 장수와 실패 장수를 함께 돌려줘요. */

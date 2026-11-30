@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useStore } from '../lib/store'
 import { award, checkCourse, finishLesson, getProgress, learnerOf, saveStep, setCurrent, type MyCourse } from './actions'
 import { REWARD, levelOf } from './content'
+import { preloadLessonImages } from './images'
 import { runPython, runTests, type RunOut, type TestResult } from './python'
 import type { CodeStep, Lesson, ParsonsStep, PredictStep, QuizStep, RobotStep, RunStep, ScratchStep, SlideStep, Step, WrapStep } from './types'
 import { Bar, CodeEditor, CodeView, PetAvatar } from './widgets'
@@ -33,6 +34,7 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
   const rec = prog?.steps[step.id]
 
   useEffect(() => { if (!gain) return; const t = setTimeout(() => setGain(null), 2600); return () => clearTimeout(t) }, [gain])
+  useEffect(() => { preloadLessonImages(lesson.steps) }, [lesson.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const complete = (g: Gain) => {
     if (g) setGain(g)
@@ -138,6 +140,18 @@ function Explain({ ok, children }: { ok: boolean; children: ReactNode }) {
   </motion.div>
 }
 
+/** 설명 그림: 16:9 자리를 미리 잡아 두고, 다 받으면 부드럽게 나타나요 (글이 덜컹거리지 않게) */
+function CardPic({ src, alt }: { src: string; alt: string }) {
+  const [ok, setOk] = useState(false)
+  return (
+    <div className="w-full mb-6 rounded-2xl overflow-hidden relative" style={{ aspectRatio: '16 / 9', maxHeight: 340, background: 'color-mix(in srgb, var(--ec-ink) 4%, #fff)' }}>
+      {!ok && <div className="absolute inset-0 animate-pulse" style={{ background: 'color-mix(in srgb, var(--ec-ink) 6%, transparent)' }} />}
+      <img src={src} alt={alt} decoding="async" fetchPriority="high" onLoad={() => setOk(true)} onError={() => setOk(true)}
+        className="w-full h-full object-contain transition-opacity duration-300" style={{ opacity: ok ? 1 : 0, background: '#fff' }} />
+    </div>
+  )
+}
+
 function SlideView({ step, ctx, done, onDone }: SVProps & { step: SlideStep }) {
   const [i, setI] = useState(0)
   const last = i === step.cards.length - 1
@@ -157,7 +171,7 @@ function SlideView({ step, ctx, done, onDone }: SVProps & { step: SlideStep }) {
           <motion.div key={i} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3, ease }} className="flex-1">
             <div className="text-[13px] font-semibold ec-text-accent mb-3">{i + 1} / {step.cards.length}</div>
             <h2 className="text-[34px] font-bold leading-tight mb-5">{c.head}</h2>
-            {c.image && <img src={c.image} alt={c.imageAlt || c.head} loading="eager" className="w-full max-h-[340px] object-contain rounded-2xl mb-6" style={{ background: '#fff' }} />}
+            {c.image && <CardPic key={c.image} src={c.image} alt={c.imageAlt || c.head} />}
             <p className="text-[19px] leading-[1.8] mb-6 whitespace-pre-line" style={{ color: 'var(--ec-sub)' }}>{c.body}</p>
             {c.code && <CodeView code={c.code} size={18} />}
           </motion.div>
