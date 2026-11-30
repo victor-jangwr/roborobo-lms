@@ -1,4 +1,5 @@
 // EduCode 동작: 학생 로그인, 진도 저장, 보상, 강사 수업 진행
+import { lessonOpen, openPlan } from './schedule'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { useStore } from '../lib/store'
@@ -99,7 +100,7 @@ export function checkCourse(studentId: string, course: Course): { cert?: Learner
 }
 
 // ── 학생이 볼 수 있는 수업
-export interface MyCourse { cc: ClassCourse; course: Course; className: string; open: (lessonId: string) => boolean; daysLeft: number }
+export interface MyCourse { cc: ClassCourse; course: Course; className: string; open: (lessonId: string) => boolean; openOn: (lessonId: string) => string | undefined; daysLeft: number }
 export function myCourses(s: S, studentId: string): MyCourse[] {
   const d = s.clock.date
   const classIds = s.enrollments.filter(e => e.studentId === studentId && (!e.end || e.end >= d)).map(e => e.classId)
@@ -109,7 +110,7 @@ export function myCourses(s: S, studentId: string): MyCourse[] {
       const course = s.courses.find(c => c.id === cc.courseId)
       if (!course) return null
       const daysLeft = Math.round((Date.parse(cc.end) - Date.parse(d)) / 864e5)
-      return { cc, course, className: s.classes.find(k => k.id === cc.classId)?.name ?? '', daysLeft, open: (lid: string) => cc.openMode === 'all' || cc.openedLessons.includes(lid) }
+      return { cc, course, className: s.classes.find(k => k.id === cc.classId)?.name ?? '', daysLeft, open: (lid: string) => lessonOpen(cc, s.classes.find(k => k.id === cc.classId), course, lid, d), openOn: (lid: string) => cc.openMode === 'auto' ? openPlan(cc, s.classes.find(k => k.id === cc.classId), course).get(lid) : undefined }
     })
     .filter((x): x is MyCourse => !!x)
 }
@@ -136,7 +137,7 @@ export function coopGauge(s: S, cc: ClassCourse) {
   const course = s.courses.find(c => c.id === cc.courseId)
   if (!course) return { done: 0, total: 0, pct: 0 }
   const studs = s.enrollments.filter(e => e.classId === cc.classId && (!e.end || e.end >= s.clock.date)).map(e => e.studentId)
-  const lessons = course.lessons.filter(l => cc.openMode === 'all' || cc.openedLessons.includes(l.id))
+  const lessons = course.lessons.filter(l => lessonOpen(cc, s.classes.find(k => k.id === cc.classId), course, l.id, s.clock.date))
   const steps = lessons.flatMap(l => l.steps.filter(st => st.kind === 'mission' || st.kind === 'modify' || st.kind === 'bug').map(st => [l.id, st.id] as const))
   const total = studs.length * steps.length
   let done = 0
@@ -146,7 +147,7 @@ export function coopGauge(s: S, cc: ClassCourse) {
 
 // ── 강사: 코스 배정·수업 진행
 const putCC = (cc: ClassCourse) => useStore.setState(s => ({ classCourses: s.classCourses.some(x => x.id === cc.id) ? s.classCourses.map(x => x.id === cc.id ? cc : x) : [...s.classCourses, cc] }))
-export function assignCourse(v: { classId: string; courseId: string; start: string; end: string; openMode: ClassCourse['openMode'] }) {
+export function assignCourse(v: { classId: string; courseId: string; start: string; end: string; openMode: ClassCourse['openMode']; skips?: string[] }) {
   const ex = S().classCourses.find(c => c.classId === v.classId && c.courseId === v.courseId)
   putCC({ ...(ex ?? { id: `cc_${v.classId}_${Math.random().toString(36).slice(2, 6)}`, openedLessons: [] }), ...v })
 }

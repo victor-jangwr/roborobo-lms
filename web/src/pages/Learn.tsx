@@ -1,6 +1,6 @@
 // 강사용 EduCode 화면: 수업 진행(라이브 현황판) · 리포트 · 코스 배정
 import { ExternalLink, Play, SkipForward, Square, FastForward, Copy, Trash2, Eye } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { Route } from '../components/Shell'
 import { Button, Card, CardHead, Field, Input, Modal, PageHead, Pill, Select, Tabs } from '../components/ui'
 import { useStore } from '../lib/store'
@@ -8,6 +8,8 @@ import { assignCourse, coopGauge, endLive, getProgress, openAllSteps, openNextSt
 import { highlight } from '../learn/python'
 import { addDays } from '../lib/util'
 import '../learn/learn.css'
+import { fmtDay, lessonOpen, openPlan, sessionDates } from '../learn/schedule'
+import type { ClassCourse } from '../learn/types'
 import CourseEditor from '../learn/CourseEditor'
 
 const isCode = (k: string) => k === 'mission' || k === 'modify' || k === 'bug'
@@ -37,7 +39,7 @@ export default function Learn(_: { go: (r: Route) => void }) {
           {ccs.map(c => <option key={c.id} value={c.id}>{s.classes.find(k => k.id === c.classId)?.name} · {s.courses.find(x => x.id === c.courseId)?.title}</option>)}
         </Select>}
         <Tabs value={tab} onChange={setTab} items={[{ value: 'live', label: '수업 진행' }, { value: 'report', label: '리포트' }, { value: 'assign', label: '코스 배정' }, { value: 'edit', label: '코스 편집' }]} />
-        {cc && tab !== 'edit' && tab !== 'assign' && <span className="text-[13px] text-muted">기간 {cc.start} ~ {cc.end} · {cc.openMode === 'all' ? '전체 공개' : '배운 주차까지 공개'}</span>}
+        {cc && tab !== 'edit' && tab !== 'assign' && <span className="text-[13px] text-muted">기간 {cc.start} ~ {cc.end} · {MODE[cc.openMode]}</span>}
       </div>
 
       {tab === 'assign' && <Assign />}
@@ -47,12 +49,14 @@ export default function Learn(_: { go: (r: Route) => void }) {
         <div className="grid gap-4" style={{ gridTemplateColumns: '260px minmax(0,1fr)' }}>
           <Card className="p-2 self-start">
             {course.lessons.map(l => {
-              const opened = cc.openMode === 'all' || cc.openedLessons.includes(l.id)
+              const opened = lessonOpen(cc, s.classes.find(k => k.id === cc.classId), course, l.id, s.clock.date)
+              const on = cc.openMode === 'auto' ? openPlan(cc, s.classes.find(k => k.id === cc.classId), course).get(l.id) : undefined
               const done = studs.filter(st => getProgress(s, st.id, l.id)?.doneAt).length
               return (
                 <button key={l.id} onClick={() => setLessonId(l.id)} className={`w-full text-left p-3 rounded-lg ${l.id === lesson.id ? 'bg-accent-soft' : 'hover:bg-sunken'}`}>
                   <div className="flex items-center justify-between"><b className="text-[14px]">{l.week}주차</b>{cc.live?.lessonId === l.id ? <Pill tone="bad" dot>라이브</Pill> : opened ? <Pill tone="good">열림</Pill> : <Pill>잠김</Pill>}</div>
                   <div className="text-[13px] text-muted mt-0.5 truncate">{l.title}</div>
+                  {!opened && on && <div className="text-[12px] text-faint mt-1">{fmtDay(on)} 자동 오픈</div>}
                   {opened && <div className="text-[12px] text-faint mt-1">완주 {done}/{studs.length}명</div>}
                 </button>
               )
@@ -189,38 +193,77 @@ function Report({ ccId, lessonId }: { ccId: string; lessonId: string }) {
   )
 }
 
+const MODE: Record<ClassCourse['openMode'], string> = { auto: '수업 요일마다 자동 오픈', taught: '선생님이 열 때만', all: '처음부터 전체 공개' }
+
 function Assign() {
   const s = useStore()
   const today = s.clock.date
-  const term = s.terms.find(t => t.id === s.activeTermId)
-  const [v, setV] = useState({ classId: s.classes[0]?.id ?? '', courseId: s.courses[0]?.id ?? '', start: today, end: term && term.end > today ? term.end : addDays(today, 90), openMode: 'taught' as 'taught' | 'all' })
+  const [v, setV] = useState({ classId: s.classes.find(k => k.termId === s.activeTermId)?.id ?? '', courseId: s.courses[0]?.id ?? '', start: today, end: '', openMode: 'auto' as ClassCourse['openMode'] })
+  const [openId, setOpenId] = useState<string | null>(null)
+  const klass = s.classes.find(k => k.id === v.classId), course = s.courses.find(c => c.id === v.courseId)
+  const plan = course ? sessionDates(v.start, klass?.slots, course.lessons.length) : []
+  const autoEnd = plan.length ? addDays(plan[plan.length - 1], 28) : addDays(v.start, 90)
+  const end = v.end || autoEnd
+  const days = (klass?.slots ?? []).map(x => '일월화수목금토일'[x.weekday]).join('·')
   const list = useMemo(() => s.classCourses.map(c => ({ c, k: s.classes.find(x => x.id === c.classId), co: s.courses.find(x => x.id === c.courseId) })), [s.classCourses, s.classes, s.courses])
   return (
-    <div className="grid gap-4" style={{ gridTemplateColumns: '360px minmax(0,1fr)' }}>
+    <div className="grid gap-4" style={{ gridTemplateColumns: '380px minmax(0,1fr)' }}>
       <Card className="p-5 self-start flex flex-col gap-3">
         <h3 className="text-[15px] font-semibold">반에 코스 배정</h3>
         <Field label="반"><Select value={v.classId} onChange={e => setV({ ...v, classId: e.target.value })}>{s.classes.filter(k => k.termId === s.activeTermId).map(k => <option key={k.id} value={k.id}>{k.name}</option>)}</Select></Field>
-        <Field label="코스"><Select value={v.courseId} onChange={e => setV({ ...v, courseId: e.target.value })}>{s.courses.map(c => <option key={c.id} value={c.id}>{c.title} ({c.lessons.length}차시)</option>)}</Select></Field>
+        <Field label="코스"><Select value={v.courseId} onChange={e => setV({ ...v, courseId: e.target.value })}>{s.courses.map(c => <option key={c.id} value={c.id}>{c.title} ({c.lessons.length}주차)</option>)}</Select></Field>
+        <Field label="주차를 여는 방법"><Select value={v.openMode} onChange={e => setV({ ...v, openMode: e.target.value as ClassCourse['openMode'] })}>
+          <option value="auto">수업 요일마다 한 주차씩 자동으로 (추천)</option><option value="taught">선생님이 수업에서 열 때만</option><option value="all">처음부터 전체 공개</option>
+        </Select></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="시작일"><Input type="date" value={v.start} onChange={e => setV({ ...v, start: e.target.value })} /></Field>
-          <Field label="종료일" hint="지나면 학생 화면에서 사라져요"><Input type="date" value={v.end} onChange={e => setV({ ...v, end: e.target.value })} /></Field>
+          <Field label="1주차 시작일"><Input type="date" value={v.start} onChange={e => setV({ ...v, start: e.target.value })} /></Field>
+          <Field label="종료일" hint="지나면 학생 화면에서 사라져요"><Input type="date" value={end} onChange={e => setV({ ...v, end: e.target.value })} /></Field>
         </div>
-        <Field label="집에서 볼 수 있는 범위"><Select value={v.openMode} onChange={e => setV({ ...v, openMode: e.target.value as 'taught' | 'all' })}><option value="taught">배운 주차까지만</option><option value="all">전체 공개</option></Select></Field>
-        <Button variant="primary" disabled={!v.classId || !v.courseId || v.end < v.start} onClick={() => assignCourse(v)}>배정하기</Button>
+        {v.openMode === 'auto' && course && (
+          <div className="rounded-lg bg-sunken p-3 text-[13px]">
+            <div className="font-semibold mb-1.5">열리는 날 미리보기 <span className="font-normal text-muted">· {days ? `${days}요일 수업` : '수업 요일이 없어 시작일 요일 기준'}</span></div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 max-h-[180px] overflow-auto">
+              {[...course.lessons].sort((a, b) => a.week - b.week).map((l, i) => <div key={l.id} className="flex justify-between"><span className="text-muted">{l.week}주차</span><span>{plan[i] ? fmtDay(plan[i]) : '-'}</span></div>)}
+            </div>
+            <div className="text-[12px] text-faint mt-2">휴강하는 날은 배정 후 목록의 <b>일정</b>에서 빼면 뒤 주차가 한 주씩 밀려요.</div>
+          </div>
+        )}
+        <Button variant="primary" disabled={!v.classId || !v.courseId || end < v.start} onClick={() => { assignCourse({ ...v, end }); s.toast({ title: '코스를 배정했어요', tone: 'good' }) }}>배정하기</Button>
       </Card>
       <Card>
-        <CardHead title="배정된 코스" sub={`종료일이 지난 배정은 학생 화면에서 자동으로 사라지고, 기록은 남아요. 오늘 ${today}`} />
+        <CardHead title="배정된 코스" sub={`종료일이 지난 배정은 학생 화면에서 자동으로 사라지고, 기록은 남아요. 오늘 ${fmtDay(today)}`} />
         <table className="w-full text-[14px]">
-          <thead><tr className="text-left text-muted text-[12px] border-y border-line"><th className="px-5 py-2 font-medium">반</th><th className="py-2 font-medium">코스</th><th className="py-2 font-medium">기간</th><th className="py-2 font-medium">공개</th><th className="py-2 font-medium">상태</th><th /></tr></thead>
+          <thead><tr className="text-left text-muted text-[12px] border-y border-line"><th className="px-5 py-2 font-medium">반</th><th className="py-2 font-medium">코스</th><th className="py-2 font-medium">기간</th><th className="py-2 font-medium">여는 방법</th><th className="py-2 font-medium">상태</th><th /></tr></thead>
           <tbody>
-            {list.map(({ c, k, co }) => (
-              <tr key={c.id} className="border-b border-line/60">
-                <td className="px-5 py-2.5 font-medium">{k?.name ?? '삭제된 반'}<span className="block text-[12px] font-normal text-muted">학생 {s.enrollments.filter(e => e.classId === c.classId && (!e.end || e.end >= today)).length}명</span></td><td>{co?.title}</td><td className="text-muted">{c.start} ~ {c.end}</td>
-                <td><button className="text-accent text-[13px]" onClick={() => assignCourse({ classId: c.classId, courseId: c.courseId, start: c.start, end: c.end, openMode: c.openMode === 'all' ? 'taught' : 'all' })}>{c.openMode === 'all' ? '전체 공개' : '배운 주차까지'}</button></td>
-                <td>{c.end < today ? <Pill>종료됨</Pill> : c.start > today ? <Pill tone="accent">예정</Pill> : <Pill tone="good">진행 중</Pill>}</td>
-                <td className="pr-4 text-right"><Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => removeAssignment(c.id)}>배정 해제</Button></td>
-              </tr>
-            ))}
+            {list.map(({ c, k, co }) => {
+              const pl = co ? [...co.lessons].sort((a, b) => a.week - b.week) : []
+              const dates = sessionDates(c.start, k?.slots, pl.length, c.skips ?? [])
+              const now = co ? pl.filter(l => lessonOpen(c, k, co, l.id, today)).length : 0
+              return (<Fragment key={c.id}>
+                <tr className="border-b border-line/60">
+                  <td className="px-5 py-2.5 font-medium">{k?.name ?? '삭제된 반'}<span className="block text-[12px] font-normal text-muted">학생 {s.enrollments.filter(e => e.classId === c.classId && (!e.end || e.end >= today)).length}명</span></td>
+                  <td>{co?.title}<span className="block text-[12px] text-muted">{now}/{pl.length}주차 열림</span></td>
+                  <td className="text-muted">{c.start} ~ {c.end}</td>
+                  <td><Select className="h-8 text-[13px]" value={c.openMode} onChange={e => assignCourse({ classId: c.classId, courseId: c.courseId, start: c.start, end: c.end, openMode: e.target.value as ClassCourse['openMode'], skips: c.skips })}>
+                    <option value="auto">수업 요일마다 자동</option><option value="taught">선생님이 열 때만</option><option value="all">전체 공개</option></Select></td>
+                  <td>{c.end < today ? <Pill>종료됨</Pill> : c.start > today ? <Pill tone="accent">예정</Pill> : <Pill tone="good">진행 중</Pill>}</td>
+                  <td className="pr-4 text-right whitespace-nowrap">
+                    {c.openMode === 'auto' && <Button size="sm" variant="ghost" onClick={() => setOpenId(openId === c.id ? null : c.id)}>일정</Button>}
+                    <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => { if (confirm('배정을 해제할까요? 학생 기록은 남아요.')) removeAssignment(c.id) }}>해제</Button>
+                  </td>
+                </tr>
+                {openId === c.id && co && (
+                  <tr className="border-b border-line/60 bg-sunken/50"><td colSpan={6} className="px-5 py-3">
+                    <div className="text-[12px] text-muted mb-2">휴강하는 날을 누르면 그 주는 건너뛰고 뒤 주차가 한 주씩 밀려요. 다시 누르면 되돌려요.</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {pl.map((l, i) => <span key={l.id} className={`px-2.5 py-1 rounded-lg text-[12.5px] border ${dates[i] && dates[i] <= today ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-line bg-surface'}`}><b>{l.week}주차</b> {dates[i] ? fmtDay(dates[i]) : '기간 밖'}
+                        {dates[i] && dates[i] > today && <button className="ml-1.5 text-rose-600 hover:underline" onClick={() => assignCourse({ classId: c.classId, courseId: c.courseId, start: c.start, end: c.end, openMode: c.openMode, skips: [...(c.skips ?? []), dates[i]] })}>휴강</button>}</span>)}
+                      {(c.skips ?? []).map(d => <span key={d} className="px-2.5 py-1 rounded-lg text-[12.5px] border border-dashed border-rose-300 text-rose-700">{fmtDay(d)} 휴강 <button className="ml-1 underline" onClick={() => assignCourse({ classId: c.classId, courseId: c.courseId, start: c.start, end: c.end, openMode: c.openMode, skips: (c.skips ?? []).filter(x => x !== d) })}>되돌리기</button></span>)}
+                    </div>
+                  </td></tr>
+                )}
+              </Fragment>)
+            })}
           </tbody>
         </table>
       </Card>

@@ -1,12 +1,15 @@
 // 선생님용 수업 만들기: 코스 → 주차 → ① 수업 자료(PPT) ② 수업 활동 — 카드를 눌러 바로 채우는 방식
 import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Bot, Bug, CheckCircle2, ChevronDown, Copy, Eye, HelpCircle, Link2, MonitorPlay, Play, Plus, Puzzle, Rocket, Settings2, Shapes, Sparkles, Star, Trash2, Wand2, X, FlaskConical } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Button, Field, Input, Modal, Pill, Select } from '../components/ui'
 import { useStore } from '../lib/store'
 import type { MyCourse } from './actions'
 import { seedCourses } from './content'
 import Player from './Player'
+import AiCourse, { AiSetup, useAiServer } from './AiCourse'
+import { aiLesson, courseToFile, download, fileToCourse } from './ai'
+import { Download, Upload, Loader2 } from 'lucide-react'
 import { runTests, type TestResult } from './python'
 import type { CodeStep, Course, Lesson, Step, Subject, TestCase } from './types'
 import './learn.css'
@@ -87,6 +90,7 @@ export function missing(st: Step): string[] {
   return m
 }
 
+export function saveKey(id: string, code: string) { useStore.setState(s => ({ stepKeys: [...s.stepKeys.filter(k => k.id !== id), ...(code.trim() ? [{ id, code }] : [])] })) }
 function putCourse(c: Course) { useStore.setState(s => ({ courses: s.courses.some(x => x.id === c.id) ? s.courses.map(x => x.id === c.id ? c : x) : [...s.courses, c] })) }
 const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const b = [...a];[b[i], b[j]] = [b[j], b[i]]; return b }
 const isMaterial = (l: Lesson) => l.steps[0]?.kind === 'slide' && !!(l.steps[0] as { embedUrl?: string }).embedUrl
@@ -101,6 +105,8 @@ export default function CourseEditor() {
   const [meta, setMeta] = useState<Course | null>(null)
   const [newWeek, setNewWeek] = useState(false)
   const [preview, setPreview] = useState(false)
+  const [ai, setAi] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
   const notLoaded = seedCourses(s.session?.branchId ?? '').filter(x => !s.courses.some(c => c.id === x.id))
 
   const saveLesson = (l: Lesson) => course && putCourse({ ...course, lessons: course.lessons.map(x => x.id === l.id ? l : x) })
@@ -119,13 +125,27 @@ export default function CourseEditor() {
         ))}
         <button onClick={newCourse} className="h-10 px-4 rounded-full border border-dashed border-line text-[14px] text-muted hover:text-ink hover:border-accent flex items-center gap-1"><Plus size={15} />새 코스</button>
         {notLoaded.length > 0 && <button onClick={() => { useStore.setState(st => ({ courses: [...st.courses, ...notLoaded] })); s.toast({ title: `기본 코스 ${notLoaded.length}개를 추가했어요`, tone: 'good' }) }} className="h-10 px-4 rounded-full text-[13px] text-accent hover:bg-accent-soft flex items-center gap-1"><Sparkles size={14} />기본 코스 불러오기</button>}
-        {course && <button onClick={() => setMeta(course)} className="ml-auto h-10 px-3 rounded-lg text-[13px] text-muted hover:text-ink hover:bg-sunken flex items-center gap-1.5"><Settings2 size={15} />코스 정보 · 수료 배지</button>}
+        <span className="ml-auto flex items-center gap-1">
+          <button onClick={() => setAi(true)} className="h-10 px-4 rounded-full text-[13.5px] font-semibold text-white flex items-center gap-1.5 shadow-sm" style={{ background: 'linear-gradient(135deg,#7C5CFF,#E2559A)' }}><Sparkles size={15} />AI로 코스 만들기</button>
+          <button onClick={() => fileRef.current?.click()} className="h-10 px-3 rounded-lg text-[13px] text-muted hover:text-ink hover:bg-sunken flex items-center gap-1.5"><Upload size={15} />파일 불러오기</button>
+          {course && <button onClick={() => download(`${course.title}.educode.json`, courseToFile(course, s.stepKeys))} className="h-10 px-3 rounded-lg text-[13px] text-muted hover:text-ink hover:bg-sunken flex items-center gap-1.5"><Download size={15} />파일로 저장</button>}
+          {course && <button onClick={() => setMeta(course)} className="h-10 px-3 rounded-lg text-[13px] text-muted hover:text-ink hover:bg-sunken flex items-center gap-1.5"><Settings2 size={15} />코스 정보</button>}
+        </span>
+        <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={async e => {
+          const f = e.target.files?.[0]; e.target.value = ''; if (!f) return
+          try {
+            const { course: c, keys } = fileToCourse(await f.text(), s.session!.branchId)
+            useStore.setState(st => ({ courses: [...st.courses, c], stepKeys: [...st.stepKeys, ...keys] }))
+            setCid(c.id); setLid(c.lessons[0]?.id ?? '')
+            s.toast({ title: `「${c.title}」 ${c.lessons.length}주차를 불러왔어요`, tone: 'good' })
+          } catch (err) { s.toast({ title: '파일을 불러오지 못했어요', body: (err as Error).message, tone: 'bad' }) }
+        }} />
       </div>
 
       {!course ? (
         <div className="rounded-2xl border border-dashed border-line p-12 text-center">
           <div className="text-[18px] font-bold">아직 코스가 없어요</div>
-          <div className="text-[14px] text-muted mt-1">위의 <b>기본 코스 불러오기</b>로 샘플을 가져오거나 <b>새 코스</b>를 만들어 주세요.</div>
+          <div className="text-[14px] text-muted mt-1"><b>AI로 코스 만들기</b>로 12주 코스를 한 번에 만들거나, <b>기본 코스 불러오기</b>·<b>파일 불러오기</b>로 가져오세요.</div>
         </div>
       ) : (
         <div className="grid gap-4 items-start" style={{ gridTemplateColumns: '280px minmax(0,1fr)' }}>
@@ -170,6 +190,7 @@ export default function CourseEditor() {
         if (!confirm(`'${meta.title}' 코스를 지울까요?`)) return
         useStore.setState(st => ({ courses: st.courses.filter(c => c.id !== meta.id) })); setMeta(null); setCid('')
       } : undefined} />}
+      {ai && <AiCourse onClose={() => setAi(false)} onSaved={id => { setAi(false); setCid(id); setLid('') }} />}
       {preview && course && lesson && <PreviewPlayer course={course} lesson={lesson} onClose={closePreview} />}
     </div>
   )
@@ -208,6 +229,7 @@ function NewWeek({ week, subject, onClose, onCreate }: { week: number; subject: 
 function WeekEditor({ lesson, subject, onSave, onPreview, onDelete }: { lesson: Lesson; subject: Subject; onSave: (l: Lesson) => void; onPreview: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
+  const [aiWeek, setAiWeek] = useState(false)
   const material = lesson.steps[0]?.kind === 'slide' ? lesson.steps[0] : null
   const acts = lesson.steps.filter(st => st !== material || !(material.kind === 'slide' && material.embedUrl))
   const setStep = (st: Step) => onSave({ ...lesson, steps: lesson.steps.map(x => x.id === st.id ? st : x) })
@@ -232,6 +254,7 @@ function WeekEditor({ lesson, subject, onSave, onPreview, onDelete }: { lesson: 
           <div className="w-[72px] shrink-0"><div className="text-[11px] text-muted mb-1">주차</div><Input type="number" min={1} value={lesson.week} onChange={e => onSave({ ...lesson, week: +e.target.value || 1 })} /></div>
           <div className="flex-1 min-w-0"><div className="text-[11px] text-muted mb-1">수업 제목</div><Input value={lesson.title} onChange={e => onSave({ ...lesson, title: e.target.value })} className="font-semibold" /></div>
           <div className="pt-5 flex gap-2 shrink-0">
+            <Button icon={<Sparkles size={15} />} onClick={() => setAiWeek(true)}>AI로 채우기</Button>
             <Button variant="primary" icon={<MonitorPlay size={15} />} onClick={onPreview}>학생 화면으로 보기</Button>
             <Button variant="ghost" icon={<Trash2 size={14} />} onClick={onDelete} aria-label="주차 삭제" />
           </div>
@@ -239,6 +262,7 @@ function WeekEditor({ lesson, subject, onSave, onPreview, onDelete }: { lesson: 
         <div className="mt-3"><div className="text-[11px] text-muted mb-1">한 줄 소개 <span className="text-faint">· 학생 수업 목록에 보여요</span></div><Input value={lesson.summary} onChange={e => onSave({ ...lesson, summary: e.target.value })} placeholder="예: print()로 화면에 글자를 보여 주고, input()으로 대답을 받아요" /></div>
       </div>
 
+      {aiWeek && <WeekAi lesson={lesson} subject={subject} onClose={() => setAiWeek(false)} onApply={steps => { const keep = material && material.kind === 'slide' && material.embedUrl ? [material] : []; onSave({ ...lesson, steps: [...keep, ...steps] }); setAiWeek(false) }} />}
       {/* ① 수업 자료 */}
       <section className="rounded-2xl border border-line bg-surface p-5">
         <SectionTitle n={1} title="수업 자료 (PPT)" sub="학생이 수업 처음에 보는 슬라이드예요. 링크만 붙여 넣으면 돼요." />
@@ -331,6 +355,39 @@ function WeekEditor({ lesson, subject, onSave, onPreview, onDelete }: { lesson: 
   )
 }
 
+function WeekAi({ lesson, subject, onClose, onApply }: { lesson: Lesson; subject: Subject; onClose: () => void; onApply: (steps: Step[]) => void }) {
+  const s = useStore()
+  const server = useAiServer()
+  const course = s.courses.find(c => c.lessons.some(l => l.id === lesson.id))
+  const [topic, setTopic] = useState(lesson.summary || lesson.title)
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const has = lesson.steps.some(st => missing(st).length === 0 && !(st.kind === 'slide' && st.embedUrl))
+  const go = async () => {
+    if (has && !confirm('지금 있는 활동을 AI가 만든 활동으로 바꿔요 (PPT 링크는 그대로). 계속할까요?')) return
+    setBusy(true); setErr('')
+    try {
+      const prev = (course?.lessons ?? []).filter(l => l.week < lesson.week).map(l => `${l.week}주차 ${l.title}`)
+      const r = await aiLesson({ title: course?.title ?? '', subject, level: course?.level ?? '' }, { week: lesson.week, title: lesson.title, summary: lesson.summary, topic, notes }, prev)
+      useStore.setState(st => ({ stepKeys: [...st.stepKeys, ...r.keys] }))
+      onApply(r.lesson.steps)
+      s.toast({ title: `${lesson.week}주차 활동 ${r.lesson.steps.length}개를 만들었어요`, body: r.issues.length ? `확인할 곳 ${r.issues.length}개: ${r.issues[0].msg}` : '파이썬 검사 통과', tone: r.issues.length ? 'warn' : 'good' })
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Modal open onClose={() => !busy && onClose()} title={`${lesson.week}주차 · AI로 활동 채우기`} width={640}
+      footer={<><Button onClick={onClose} disabled={busy}>취소</Button><Button variant="primary" disabled={busy || !topic.trim() || !(server.st?.ok && server.st.key)} icon={busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} onClick={() => void go()}>{busy ? '만드는 중… (30초~1분)' : '만들기'}</Button></>}>
+      <div className="grid gap-3">
+        <AiSetup {...server} />
+        <Field label="이번 주에 배울 핵심 내용"><Input value={topic} onChange={e => setTopic(e.target.value)} placeholder="예: if, else, 비교 연산자로 갈림길 만들기" /></Field>
+        <Field label="PPT 내용·꼭 넣을 예제 (선택)" hint="PPT 글을 그대로 붙여 넣으면 그 내용에 맞춰 문제를 만들어요"><textarea className="w-full rounded-lg border border-line px-3 py-2 text-[14px] bg-surface focus:outline-none focus:border-accent" rows={6} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
+        {subject === 'python' && <div className="text-[12.5px] text-muted">만든 코드는 바로 실행해 보고, 채점 테스트는 정답 코드로 다시 계산해 넣어요.</div>}
+        {err && <div className="text-[13px] text-rose-600">{err}</div>}
+      </div>
+    </Modal>
+  )
+}
+
 function SectionTitle({ n, title, sub }: { n: number; title: string; sub: string }) {
   return <div className="flex items-start gap-3"><span className="w-7 h-7 rounded-full bg-accent text-accent-ink text-[13px] font-bold flex items-center justify-center shrink-0">{n}</span><div><div className="text-[16px] font-bold">{title}</div><div className="text-[13px] text-muted mt-0.5">{sub}</div></div></div>
 }
@@ -354,7 +411,7 @@ function Tip({ kind }: { kind: Kind }) {
 }
 
 function PreviewPlayer({ course, lesson, onClose }: { course: Course; lesson: Lesson; onClose: () => void }) {
-  const mc: MyCourse = { cc: { id: '__preview_cc', classId: '', courseId: course.id, start: '', end: '', openMode: 'all', openedLessons: [] }, course, className: '미리보기', daysLeft: 30, open: () => true }
+  const mc: MyCourse = { cc: { id: '__preview_cc', classId: '', courseId: course.id, start: '', end: '', openMode: 'all', openedLessons: [] }, course, className: '미리보기', daysLeft: 30, open: () => true, openOn: () => undefined }
   return (
     <div className="fixed inset-0 z-[70]">
       <div className="ec" style={{ height: '100%' }}><Player studentId="__preview" mc={mc} lesson={lesson} onExit={onClose} onCert={() => {}} /></div>
@@ -486,7 +543,8 @@ export function Body({ st, set, subject }: { st: Step; set: (p: Partial<Step>) =
 }
 
 function CodeForm({ st, set, subject }: { st: CodeStep; set: (p: Partial<Step>) => void; subject: Subject }) {
-  const [answer, setAnswer] = useState('')
+  const keyCode = useStore(x => x.stepKeys.find(k => k.id === st.id)?.code)
+  const [answer, setAnswer] = useState(keyCode ?? '')
   const [res, setRes] = useState<TestResult[] | null>(null)
   const [busy, setBusy] = useState(false)
   const tests = st.tests
@@ -520,8 +578,8 @@ function CodeForm({ st, set, subject }: { st: CodeStep; set: (p: Partial<Step>) 
       </div>
     </Field>
     {subject === 'python' && <div className="p-3 rounded-xl bg-sunken grid gap-2">
-      <div className="text-[13px] font-semibold">정답 코드로 테스트 확인 (저장되지 않아요)</div>
-      <Area value={answer} rows={5} code onChange={setAnswer} placeholder="선생님 정답 코드를 넣고 확인을 누르면 테스트가 맞게 만들어졌는지 보여줘요" />
+      <div className="text-[13px] font-semibold">정답 코드로 테스트 확인 <span className="font-normal text-muted">· 선생님만 보여요</span></div>
+      <Area value={answer} rows={5} code onChange={v => { setAnswer(v); saveKey(st.id, v) }} placeholder="선생님 정답 코드를 넣고 확인을 누르면 테스트가 맞게 만들어졌는지 보여줘요" />
       <div><Button size="sm" icon={<FlaskConical size={14} />} disabled={!answer || busy} onClick={async () => { setBusy(true); setRes(await runTests(answer, tests)); setBusy(false) }}>{busy ? '확인 중…' : '테스트 확인'}</Button></div>
       {res && <div className="grid gap-1 text-[13px]">{res.map((r, i) => <div key={i} className={r.pass ? 'text-emerald-700' : 'text-rose-700'}>테스트 {i + 1}: {r.pass ? '통과' : `실패 — 기대 "${r.expected}" / 실제 "${r.actual}"${r.error ? ` (${r.error})` : ''}`}</div>)}</div>}
     </div>}

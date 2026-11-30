@@ -46,7 +46,8 @@ export interface Course {
 export interface ClassCourse {
   id: ID; classId: ID; courseId: ID
   start: string; end: string               // YYYY-MM-DD
-  openMode: 'taught' | 'all'               // 배운 주차까지만 / 전체 공개
+  openMode: 'auto' | 'taught' | 'all'      // 수업 요일마다 자동 / 선생님이 열 때만 / 전체 공개
+  skips?: string[]                         // 휴강한 수업 날짜 (그 주는 건너뛰고 다음 주차가 밀림)
   openedLessons: ID[]                      // 강사가 수업을 시작한 차시
   live?: { lessonId: ID; openStep: number; at: string }   // 라이브 수업: 열린 스텝 번호(0부터)
 }
@@ -76,3 +77,6 @@ export interface Learner {
   theme: ThemeName
   coinDay?: { date: string; amount: number }
 }
+
+/** 선생님용 정답 코드: 활동(스텝) id 별. 학생 기기로는 보내지 않아요 */
+export interface StepKey { id: ID; code: string }

@@ -9,7 +9,7 @@ import type { Settings } from './types'
 import { hm, termFor, ymd } from './util'
 
 export const KINDS = ['teachers', 'terms', 'classes', 'students', 'enrollments', 'attendances', 'makeups', 'sms', 'products',
-  'discountRules', 'studentDiscounts', 'invoices', 'payments', 'consults', 'channels', 'messages', 'courses', 'classCourses', 'progress', 'learners'] as const
+  'discountRules', 'studentDiscounts', 'invoices', 'payments', 'consults', 'channels', 'messages', 'courses', 'classCourses', 'progress', 'learners', 'stepKeys'] as const
 type Kind = typeof KINDS[number]
 type Item = { id: string }
 type Snap = { [K in Kind]: Item[] } & { settings: Settings; reads: DB['reads'] }
@@ -75,7 +75,7 @@ export async function seedBranch(bid: string, branchName: string, withDemo: bool
     db = {
       branches: [], teachers: [], classes: [], students: [], enrollments: [], attendances: [], makeups: [], sms: [], products: [],
       discountRules: [], studentDiscounts: [], invoices: [], payments: [], consults: [], reads: {},
-      courses: seedCourses(bid), classCourses: [], progress: [], learners: [],
+      courses: seedCourses(bid), classCourses: [], progress: [], learners: [], stepKeys: [],
       terms: [{ id: 'term_cur', branchId: bid, name: t.name, start: t.start, end: t.end, status: 'running', vacations: [] }],
       channels: [
         { id: 'ch_notice', branchId: bid, name: '공지', kind: 'notice', members: 'all' },

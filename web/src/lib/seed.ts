@@ -7,7 +7,7 @@ import { addDays, fromMin, monthOf, termFor, toMin, weekdayOf, ymd } from './uti
 import { seedConsults } from './consultSeed'
 import { seedChat } from './chatSeed'
 
-import type { ClassCourse, Course, Learner, LessonProgress } from '../learn/types'
+import type { ClassCourse, Course, Learner, LessonProgress, StepKey } from '../learn/types'
 import { seedCourses, PY_COURSE_ID } from '../learn/content'
 
 export interface DB {
@@ -17,6 +17,7 @@ export interface DB {
   studentDiscounts: StudentDiscount[]; invoices: Invoice[]; payments: Payment[]
   consults: Consult[]
   courses: Course[]; classCourses: ClassCourse[]; progress: LessonProgress[]; learners: Learner[]
+  stepKeys: StepKey[]   // 선생님용 정답 코드 (학생에게 보내지 않음)
   channels: Channel[]; messages: Message[]; reads: Record<string, Record<string, string>>
   settings: Settings
 }
@@ -244,7 +245,7 @@ export function buildSeed(today: string, nowHM: string): DB {
     branches, teachers, terms, classes: [...classes, ...prevClasses], students, enrollments,
     attendances, makeups, sms: sms.sort((a, b) => b.at.localeCompare(a.at)), products, discountRules,
     studentDiscounts, invoices: [], payments: [], consults: [], channels: [], messages: [], reads: {}, settings: defaultSettings,
-    courses: seedCourses(B), classCourses: [], progress: [], learners: [],
+    courses: seedCourses(B), classCourses: [], progress: [], learners: [], stepKeys: [],
   }
   // EduCode: 파이썬 반에 파이썬 입문 코스 배정 (1주차는 수업 시작 상태)
   for (const k of classes.filter(c => /파이썬|Python/i.test(c.name)).slice(0, 2)) {

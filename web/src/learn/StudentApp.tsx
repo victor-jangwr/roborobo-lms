@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Award, Check, ChevronRight, Lock, LogOut, Moon, Play, ShoppingBag, Sparkles, Sun, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { fmtDay } from './schedule'
 import { cloudLoad, cloudLogin, cloudLogout, startCloudLearn } from './cloudLearn'
 import { useStore } from '../lib/store'
 import { isCloud } from '../lib/cloud'
@@ -173,7 +174,7 @@ function Home({ studentId, onOpen, onLogout, onCert }: { studentId: string; onOp
                     return (
                       <button key={l.id} disabled={!isOpen} onClick={() => onOpen(mc, l)} className="flex items-center gap-4 p-4 rounded-2xl text-left transition-all disabled:opacity-60" style={{ border: '1px solid var(--ec-line)' }}>
                         <span className={p?.doneAt ? 'ec-grad' : ''} style={{ width: 40, height: 40, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', background: p?.doneAt ? undefined : 'color-mix(in srgb, var(--ec-ink) 6%, transparent)', color: p?.doneAt ? 'var(--ec-on-accent)' : 'var(--ec-sub)', fontWeight: 700 }}>{p?.doneAt ? <Check size={18} /> : isOpen ? l.week : <Lock size={16} />}</span>
-                        <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">{l.week}주차 · {l.title}</span><span className="block text-[13px] mt-0.5" style={{ color: 'var(--ec-muted)' }}>{isOpen ? l.summary : '선생님과 수업한 뒤에 열려요'}</span></span>
+                        <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">{l.week}주차 · {l.title}</span><span className="block text-[13px] mt-0.5" style={{ color: 'var(--ec-muted)' }}>{isOpen ? l.summary : mc.openOn(l.id) ? `${fmtDay(mc.openOn(l.id)!)}에 열려요` : '선생님과 수업한 뒤에 열려요'}</span></span>
                         {isOpen && <span className="text-[13px]" style={{ color: 'var(--ec-muted)' }}>{p?.doneAt ? '완주' : p ? `${Math.min(p.current, l.steps.length)}/${l.steps.length}` : '시작 전'}</span>}
                         {isOpen && <ChevronRight size={18} style={{ color: 'var(--ec-faint)' }} />}
                       </button>
