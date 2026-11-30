@@ -37,6 +37,7 @@ const pick = (s: ReturnType<typeof useStore.getState>): Snap => {
 /** 서버에서 지점 데이터를 모두 읽어 옵니다. 비어 있으면 0 을 돌려줍니다. */
 export async function loadBranch(bid: string, uid: string): Promise<number> {
   branchId = bid; userId = uid
+  try { localStorage.setItem('educode-branch', bid) } catch { /* 저장 불가 */ }
   const rows: { kind: string; id: string; data: unknown }[] = []
   for (let from = 0; ; from += 1000) {
     const { data, error } = await cloud!.from('lms_records').select('kind,id,data').eq('branch_id', bid).order('kind').order('id').range(from, from + 999)

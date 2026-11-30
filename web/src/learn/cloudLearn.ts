@@ -3,14 +3,21 @@ import { cloud, isCloud } from '../lib/cloud'
 import { useStore } from '../lib/store'
 import type { Learner, LessonProgress } from './types'
 
-export const learnBranch = () => new URLSearchParams(location.search).get('learn') || ''
+/** 학생 접속 지점: 링크(?learn=지점) → 이 기기에 기억된 지점 순서 */
+export const learnBranch = () => {
+  const q = new URLSearchParams(location.search).get('learn') || ''
+  try {
+    if (q) { localStorage.setItem('educode-branch', q); return q }
+    return localStorage.getItem('educode-branch') || ''
+  } catch { return q }
+}
 const TOKEN_KEY = 'educode-token'
 export const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } }
 const setToken = (t: string | null) => { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY) } catch { /* 저장 불가 */ } }
 
 export async function cloudLogin(name: string, pin: string): Promise<{ ok: true; id: string } | { ok: false; msg: string }> {
   const branch = learnBranch()
-  if (!branch) return { ok: false, msg: '선생님께 받은 학생 접속 링크로 들어와 주세요.' }
+  if (!branch) return { ok: false, msg: '이 기기에서는 처음이에요. 선생님께 받은 학생 접속 링크로 한 번만 들어와 주세요.' }
   const { data, error } = await cloud!.rpc('lms_learn_login', { p_branch: branch, p_name: name.trim(), p_pin: pin.trim() })
   if (error) {
     console.warn('[EduCode] 로그인 오류', error)

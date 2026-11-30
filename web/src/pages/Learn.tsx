@@ -31,7 +31,7 @@ export default function Learn(_: { go: (r: Route) => void }) {
   return (
     <div>
       <PageHead title="수업 · EduCode" sub="반에 코스를 배정하고, 라이브로 수업을 진행하고, 자동 리포트를 확인해요."
-        right={<Button variant="primary" icon={<ExternalLink size={15} />} onClick={() => window.open(`${location.pathname}?learn=${session.branchId}`, '_blank')}>학생 화면 열기</Button>} />
+        right={<div className="flex gap-2"><Button icon={<Copy size={15} />} onClick={() => { const u = `${location.origin}${location.pathname}?learn=${session.branchId}`; void navigator.clipboard.writeText(u).then(() => s.toast({ title: '학생 접속 링크를 복사했어요', body: '태블릿 즐겨찾기나 학부모님께 보내 주세요', tone: 'good' })) }}>학생 링크 복사</Button><Button variant="primary" icon={<ExternalLink size={15} />} onClick={() => window.open(`${location.pathname}?learn=${session.branchId}`, '_blank')}>학생 화면 열기</Button></div>} />
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {ccs.length > 0 && <Select value={cc?.id} onChange={e => { setCcId(e.target.value); const c = ccs.find(x => x.id === e.target.value); const co = s.courses.find(x => x.id === c?.courseId); setLessonId(c?.live?.lessonId ?? co?.lessons[0]?.id ?? '') }}>
           {ccs.map(c => <option key={c.id} value={c.id}>{s.classes.find(k => k.id === c.classId)?.name} · {s.courses.find(x => x.id === c.courseId)?.title}</option>)}

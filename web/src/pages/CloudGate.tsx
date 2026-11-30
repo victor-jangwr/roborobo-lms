@@ -1,6 +1,6 @@
 // 서버 모드 첫 화면: 로그인 → (처음이면) 학원 만들기·참여 → 데이터 불러오기
 import { motion } from 'framer-motion'
-import { Building2, KeyRound, Loader2, LogOut, RefreshCw, Server, Sparkles, Tablet, UserPlus } from 'lucide-react'
+import { Building2, ChevronRight, GraduationCap, KeyRound, Loader2, LogOut, RefreshCw, Server, Sparkles, Tablet, UserPlus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BrandMark, RobotArt } from '../components/Art'
 import { Button, Field, Input, Modal, ease } from '../components/ui'
@@ -109,6 +109,11 @@ function Auth() {
         <Button type="submit" variant="primary" size="lg" disabled={busy} icon={busy ? <Loader2 size={16} className="animate-spin" /> : mode === 'in' ? <KeyRound size={16} /> : <UserPlus size={16} />}>{mode === 'in' ? '로그인' : '가입하기'}</Button>
       </form>
       <button className="mt-4 text-[14px] text-accent font-medium" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr(''); setInfo('') }}>{mode === 'in' ? '처음이신가요? 계정 만들기' : '이미 계정이 있어요 · 로그인'}</button>
+      {mode === 'in' && <a href={`${location.pathname}?learn=${(() => { try { return localStorage.getItem('educode-branch') ?? '' } catch { return '' } })()}`}
+        className="mt-6 flex items-center justify-between gap-3 p-4 rounded-xl border border-line hover:border-accent hover:bg-sunken transition-colors">
+        <span className="flex items-center gap-3"><GraduationCap size={20} className="text-accent" /><span><b className="block text-[15px]">학생이에요</b><span className="text-[13px] text-muted">이름과 PIN 4자리로 수업 들어가기</span></span></span>
+        <ChevronRight size={18} className="text-faint" />
+      </a>}
     </div>
   )
 }
