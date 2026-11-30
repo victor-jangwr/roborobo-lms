@@ -12,7 +12,11 @@ export async function cloudLogin(name: string, pin: string): Promise<{ ok: true;
   const branch = learnBranch()
   if (!branch) return { ok: false, msg: '선생님께 받은 학생 접속 링크로 들어와 주세요.' }
   const { data, error } = await cloud!.rpc('lms_learn_login', { p_branch: branch, p_name: name.trim(), p_pin: pin.trim() })
-  if (error) return { ok: false, msg: '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요.' }
+  if (error) {
+    console.warn('[EduCode] 로그인 오류', error)
+    const missing = error.code === 'PGRST202' || /could not find the function|does not exist/i.test(error.message)
+    return { ok: false, msg: missing ? '서버에 학생 로그인 기능이 아직 설치되지 않았어요. 선생님께 알려 주세요. (educode.sql 실행 필요)' : `서버 오류가 났어요: ${error.message}` }
+  }
   const r = data as { ok: boolean; msg?: string; token?: string; student_id?: string }
   if (!r.ok) return { ok: false, msg: r.msg ?? '들어가지 못했어요.' }
   setToken(r.token!)

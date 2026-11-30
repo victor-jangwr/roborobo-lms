@@ -87,7 +87,10 @@ export default function CourseEditor() {
             </button>
           ))}
         </div>
-        {missing.length > 0 && <Button size="sm" className="mt-3 w-full" onClick={() => { useStore.setState(st => ({ courses: [...st.courses, ...missing] })); s.toast({ title: `기본 코스 ${missing.length}개를 추가했어요`, tone: 'good' }) }}>기본 코스 불러오기 ({missing.map(m => m.title).join(', ')})</Button>}
+        {missing.length > 0 && <button className="mt-3 w-full text-left px-3 py-2.5 rounded-xl border border-dashed border-line hover:border-accent hover:bg-sunken" onClick={() => { useStore.setState(st => ({ courses: [...st.courses, ...missing] })); s.toast({ title: `기본 코스 ${missing.length}개를 추가했어요`, tone: 'good' }) }}>
+          <div className="text-[13px] font-semibold flex items-center gap-1.5"><Plus size={14} />기본 코스 불러오기</div>
+          <div className="text-[12px] text-muted mt-0.5 leading-snug">{missing.map(m => m.title).join(' · ')}</div>
+        </button>}
       </Card>
 
       <Card className="p-4">
