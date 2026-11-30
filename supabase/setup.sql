@@ -554,3 +554,19 @@ end $$;
 grant execute on function lms_learn_login(uuid, text, text) to anon, authenticated;
 grant execute on function lms_learn_state(uuid) to anon, authenticated;
 grant execute on function lms_learn_save(uuid, text, text, jsonb) to anon, authenticated;
+
+-- ════════════════════════════════════════════════════════════════
+-- EduCode 설명 그림 보관함 (2026-11 추가) — 수업 파일을 불러올 때 설명 카드 그림을 여기에 올려 두고 주소로 씁니다.
+-- 학생 화면에서 로그인 없이 보이도록 공개(public) 보관함. 올리기·지우기는 자기 지점 폴더에만, 원장·선생님만.
+-- ════════════════════════════════════════════════════════════════
+insert into storage.buckets (id, name, public) values ('educode-images', 'educode-images', true) on conflict (id) do update set public = true;
+
+drop policy if exists "educode image upload" on storage.objects;
+create policy "educode image upload" on storage.objects for insert to authenticated
+  with check (bucket_id = 'educode-images' and (storage.foldername(name))[1] = lms_my_branch()::text and lms_my_role() in ('owner', 'teacher'));
+drop policy if exists "educode image update" on storage.objects;
+create policy "educode image update" on storage.objects for update to authenticated
+  using (bucket_id = 'educode-images' and (storage.foldername(name))[1] = lms_my_branch()::text and lms_my_role() in ('owner', 'teacher'));
+drop policy if exists "educode image read" on storage.objects;
+create policy "educode image read" on storage.objects for select
+  using (bucket_id = 'educode-images');

@@ -157,7 +157,8 @@ function SlideView({ step, ctx, done, onDone }: SVProps & { step: SlideStep }) {
           <motion.div key={i} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3, ease }} className="flex-1">
             <div className="text-[13px] font-semibold ec-text-accent mb-3">{i + 1} / {step.cards.length}</div>
             <h2 className="text-[34px] font-bold leading-tight mb-5">{c.head}</h2>
-            <p className="text-[19px] leading-[1.8] mb-6" style={{ color: 'var(--ec-sub)' }}>{c.body}</p>
+            {c.image && <img src={c.image} alt={c.imageAlt || c.head} loading="eager" className="w-full max-h-[340px] object-contain rounded-2xl mb-6" style={{ background: '#fff' }} />}
+            <p className="text-[19px] leading-[1.8] mb-6 whitespace-pre-line" style={{ color: 'var(--ec-sub)' }}>{c.body}</p>
             {c.code && <CodeView code={c.code} size={18} />}
           </motion.div>
         </AnimatePresence>

@@ -8,7 +8,7 @@
 - 버그 찾기는 틀린 코드(starter)가 테스트 하나 이상에서 실패해야 해요.
 - 오류가 하나라도 있으면 파일을 만들지 않고 고칠 곳을 알려 줘요 (exit 1).
 """
-import json, re, secrets, subprocess, sys, datetime
+import json, re, secrets, subprocess, sys, datetime, base64, os
 
 KINDS = {'slide', 'quiz', 'predict', 'run', 'bug', 'parsons', 'modify', 'mission', 'scratch', 'robot', 'wrap'}
 STAGES = ['warmup', 'concept', 'predict', 'run', 'investigate', 'modify', 'make', 'wrap']
@@ -47,6 +47,24 @@ def embed(url: str) -> str:
     if m: return f'https://www.canva.com/design/{m.group(1)}/{m.group(2)}/view?embed'
     return u
 
+def card_out(c: dict, where: str) -> dict:
+    out = {'head': c.get('head', ''), 'body': c.get('body', '')}
+    if c.get('code'): out['code'] = c['code']
+    img = (c.get('image') or '').strip()
+    if img:
+        if not img.startswith(('data:', 'http://', 'https://')):
+            if not os.path.exists(img): errors.append(f'{where}: 이미지 파일이 없어요: {img}'); return out
+            ext = os.path.splitext(img)[1].lower().lstrip('.')
+            mime = {'jpg': 'jpeg', 'jpeg': 'jpeg', 'png': 'png', 'webp': 'webp'}.get(ext, 'jpeg')
+            data = open(img, 'rb').read()
+            if len(data) > 300_000: warns.append(f'{where}: 이미지가 커요 ({len(data)//1024}KB). 1280px·quality 80으로 줄이면 좋아요')
+            img = f'data:image/{mime};base64,' + base64.b64encode(data).decode()
+        out['image'] = img
+        out['imageAlt'] = c.get('imageAlt') or c.get('head', '')
+    else:
+        warns.append(f"{where}: 설명 카드 '{c.get('head', '')}'에 이미지가 없어요 (Canva 이미지 1장 이상 권장)")
+    return out
+
 def need(st, field, where, kind=str):
     v = st.get(field)
     if kind is str and (not isinstance(v, str) or not v.strip()): errors.append(f'{where}: {field} 가 비었어요'); return False
@@ -62,7 +80,7 @@ def build_step(st: dict, subject: str, where: str, keys: list):
     if not out['title']: errors.append(f'{where}: title 이 비었어요')
     py = subject == 'python'
     if k == 'slide':
-        cards = [{'head': c.get('head', ''), 'body': c.get('body', ''), **({'code': c['code']} if c.get('code') else {})} for c in st.get('cards', [])]
+        cards = [card_out(c, where) for c in st.get('cards', [])]
         if not cards and not st.get('embedUrl'): errors.append(f'{where}: 설명 카드(cards)가 없어요')
         out['cards'] = cards
         if st.get('embedUrl'): out['embedUrl'] = embed(st['embedUrl'])

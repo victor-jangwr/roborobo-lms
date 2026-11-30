@@ -8,7 +8,9 @@ export interface TestCase { input: string; output: string; hidden?: boolean }
 interface StepBase { id: ID; title: string; stage: 'warmup' | 'concept' | 'predict' | 'run' | 'investigate' | 'modify' | 'make' | 'wrap' }
 
 /** 오늘의 이야기: 구글 슬라이드 임베드 주소가 있으면 그것을, 없으면 카드 슬라이드를 보여줌 */
-export interface SlideStep extends StepBase { kind: 'slide'; embedUrl?: string; cards: { head: string; body: string; code?: string }[] }
+/** 설명 카드: image 는 그림 주소(https://…) 또는 파일째 넣은 그림(data:image/…) */
+export interface SlideCard { head: string; body: string; code?: string; image?: string; imageAlt?: string }
+export interface SlideStep extends StepBase { kind: 'slide'; embedUrl?: string; cards: SlideCard[] }
 export interface QuizStep extends StepBase { kind: 'quiz'; question: string; code?: string; options: string[]; answer: number; explain: string }
 export interface PredictStep extends StepBase { kind: 'predict'; code: string; stdin?: string; question: string; options: string[]; answer: number; explain: string }
 export interface RunStep extends StepBase { kind: 'run'; code: string; stdin: string; prompt: string; tryThis: string }

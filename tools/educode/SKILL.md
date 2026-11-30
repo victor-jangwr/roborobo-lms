@@ -42,7 +42,13 @@ description: 수업 자료(PPT·Canva·PDF·메모)나 주제로 EduCode용 PRIM
 - 스크래치: slide → quiz → scratch → wrap
 - 로봇: slide → quiz → robot → wrap
 
+## 설명 이미지 (설명 카드마다 1장 이상, Canva)
+- 카드의 비유를 그린 Canva 이미지를 `generate-image`로 만들고(16:9, 파스텔 플랫 벡터, 흰 배경, 글자·코드 없음), Canva 디자인에 담아 `export-design`(jpg, width 1280)으로 내려받아 `cards/<키>.jpg`로 저장해요.
+- 카드에 `"image": "cards/<키>.jpg"`를 적으면 빌드 스크립트가 수업 파일 안에 그림째 넣어요.
+- LMS에서 불러오면 그림이 자동으로 서버 보관함(`educode-images`)에 올라가고 주소로 바뀌어요. 학생 화면 설명 카드에 제목 → 그림 → 설명 순서로 보여요.
+
 ## 글쓰기 규칙 (쉽고 재밌고 읽기 좋게)
+- **문장 흐름이 끊기지 않게**: 줄바꿈은 문단이 끝날 때만 해요. 한 문단 = 완결된 문장 1~3개, 문단 사이는 빈 줄 하나. 학생 화면은 줄바꿈을 그대로 보여 줘요.
 - 대상은 초등 고학년~중학생. 짧은 문장, "~해요" 존댓말, 어려운 말은 일상 비유로 (변수 = 이름표 붙은 상자).
 - 설명 카드는 한 장에 한 가지 생각만. 실생활 예시 2개 이상.
 - story는 게임·간식·학교·동물처럼 아이들이 좋아하는 상황. 학원·회사 이름은 넣지 않기.
@@ -73,7 +79,7 @@ description: 수업 자료(PPT·Canva·PDF·메모)나 주제로 EduCode용 PRIM
   "week": 4, "title": "갈림길 만들기: if 조건문", "summary": "학생 목록에 보일 한 줄 소개",
   "ppt": "https://docs.google.com/presentation/d/…/pub  (선택: 넣으면 맨 앞에 PPT 활동이 자동으로 들어가요)",
   "steps": [
-    { "kind": "slide", "stage": "warmup", "title": "놀이공원 키 재기", "cards": [ { "head": "…", "body": "…", "code": "(선택)" } ] },
+    { "kind": "slide", "stage": "warmup", "title": "놀이공원 키 재기", "cards": [ { "head": "…", "body": "…", "code": "(선택)", "image": "cards/w1.jpg", "imageAlt": "(선택) 그림 설명" } ] },
     { "kind": "quiz", "title": "…", "question": "…", "options": ["…","…","…","…"], "answer": 1, "explain": "…" },
     { "kind": "predict", "title": "…", "code": "…", "stdin": "(선택)", "options": ["실제 출력","…","…","…"], "answer": 0, "explain": "…" },
     { "kind": "run", "title": "…", "code": "…", "stdin": "130", "prompt": "무엇을 관찰할지", "tryThis": "작은 도전" },
