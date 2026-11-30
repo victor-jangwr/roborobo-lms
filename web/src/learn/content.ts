@@ -43,6 +43,38 @@ export function seedCourses(branchId: string): Course[] {
         ],
       },
     ],
+  }, {
+    id: 'course_scratch_intro', branchId, title: '스크래치 첫걸음', subject: 'scratch', level: '초등 1~3학년',
+    description: '블록을 끼워 맞춰 캐릭터를 움직이고, 나만의 작은 게임을 만드는 과정',
+    badge: { name: 'SCRATCH MAKER', color: '#F2A65A' }, passRate: 0.8,
+    lessons: [{
+      id: 'sc_w1', week: 1, title: '고양이를 움직여요', summary: '이벤트 블록과 동작 블록으로 캐릭터를 움직여 봐요',
+      steps: [
+        { id: 'sc1_slide', kind: 'slide', stage: 'warmup', title: '오늘은 고양이 조종사!', cards: [
+          { head: '깃발을 누르면 시작해요', body: '“초록 깃발을 클릭했을 때” 블록이 모든 이야기의 시작 버튼이에요.' },
+          { head: '움직이기 블록', body: '“10만큼 움직이기”는 고양이가 앞으로 10걸음 걷는 거예요. 숫자를 바꾸면 걸음 수가 바뀌어요.' },
+        ] },
+        { id: 'sc1_make', kind: 'scratch', stage: 'make', title: '방향키로 고양이 움직이기', story: '고양이가 방에 갇혔어요! 방향키로 고양이를 움직여서 문까지 데려다 주세요.', goal: '→ 키를 누르면 오른쪽으로, ← 키를 누르면 왼쪽으로 움직이게 만들기',
+          checklist: ['초록 깃발을 누르면 고양이가 처음 자리로 가요', '→ 키로 오른쪽으로 움직여요', '← 키로 왼쪽으로 움직여요', '파일 이름을 “내이름_1주차”로 저장했어요'] },
+        { id: 'sc1_wrap', kind: 'wrap', stage: 'wrap', title: '오늘 배운 것', points: ['이벤트 블록은 시작 버튼', '움직이기 블록의 숫자 = 걸음 수', '키보드 블록으로 조종할 수 있어요'] },
+      ],
+    }],
+  }, {
+    id: 'course_robot_intro', branchId, title: '로봇 조립 기초', subject: 'robot', level: '초등 전 학년',
+    description: '설명서를 보며 로봇을 조립하고, 완성한 로봇을 사진으로 남기는 과정',
+    badge: { name: 'ROBOT BUILDER', color: '#8FD3C8' }, passRate: 0.8,
+    lessons: [{
+      id: 'rb_w1', week: 1, title: '바퀴 달린 자동차 만들기', summary: '모터와 바퀴를 연결해 굴러가는 자동차를 만들어요',
+      steps: [
+        { id: 'rb1_build', kind: 'robot', stage: 'make', title: '자동차 조립', goal: '모터 2개와 바퀴 2개로 앞으로 굴러가는 자동차 완성하기', photo: true, parts: [
+          { title: '본체 판 준비', body: '긴 판 1개와 짧은 판 2개를 설명서 3쪽처럼 끼워요.' },
+          { title: '모터 달기', body: '모터 2개를 본체 아래 양쪽에 같은 방향으로 붙여요. 전선이 안쪽을 보게 해요.' },
+          { title: '바퀴 끼우기', body: '바퀴를 모터 축에 “딸깍” 소리가 날 때까지 밀어 넣어요.' },
+          { title: '보드 연결', body: '모터 전선을 보드의 M1, M2에 꽂아요. 색깔을 설명서와 맞춰요.' },
+        ] },
+        { id: 'rb1_wrap', kind: 'wrap', stage: 'wrap', title: '오늘 배운 것', points: ['모터는 바퀴를 돌리는 힘', '양쪽 모터 방향이 같아야 똑바로 가요'] },
+      ],
+    }],
   }]
 }
 
@@ -91,6 +123,8 @@ export const REWARD = {
   mission: { xp: 20, coin: 5 },
   noHint: { xp: 5, coin: 2 },
   wrap: { xp: 10, coin: 5 },
+  scratch: { xp: 20, coin: 5 },
+  robot: { xp: 20, coin: 5 },
   cert: { xp: 100, coin: 50 },
 }
 export const DAILY_COIN_CAP = 50

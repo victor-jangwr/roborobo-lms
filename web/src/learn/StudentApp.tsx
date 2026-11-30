@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Award, Check, ChevronRight, Lock, LogOut, Moon, Play, ShoppingBag, Sparkles, Sun, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { cloudLoad, cloudLogin, cloudLogout, startCloudLearn } from './cloudLearn'
 import { useStore } from '../lib/store'
 import { isCloud } from '../lib/cloud'
 import './learn.css'
@@ -12,7 +13,7 @@ import { Bar, PetAvatar } from './widgets'
 
 const ease = [0.22, 1, 0.36, 1] as const
 
-export const isLearnLink = () => /[?&]learn\b/.test(location.search) || location.hash.startsWith('#learn')
+export const isLearnLink = () => /[?&]learn\b/.test(location.search)
 
 export default function StudentApp() {
   const sid = useLearnSession(s => s.studentId)
@@ -23,12 +24,16 @@ export default function StudentApp() {
   const theme = learner?.theme ?? 'midnight'
   const [open, setOpen] = useState<{ mc: MyCourse; lesson: Lesson } | null>(null)
   const [cert, setCert] = useState<string | null>(null)
+  const [ready, setReady] = useState(!isCloud || !sid)
+  useEffect(() => { if (isCloud && sid) void cloudLoad().then(ok => { if (!ok) setSid(null); setReady(true) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sid && ready) return startCloudLearn(sid) }, [sid, ready])
 
   let body
-  if (!sid || !student) body = <Login onIn={setSid} />
+  if (!ready) body = <div className="min-h-screen flex items-center justify-center text-[15px]" style={{ color: 'var(--ec-muted)' }}>내 수업을 불러오는 중…</div>
+  else if (!sid || !student) body = <Login onIn={(id) => { setReady(true); setSid(id) }} />
   else if (!learner?.pet) body = <AdoptPet studentId={sid} name={student.name} />
   else if (open) body = <Player studentId={sid} mc={open.mc} lesson={open.lesson} onExit={() => setOpen(null)} onCert={setCert} />
-  else body = <Home studentId={sid} onOpen={(mc, lesson) => setOpen({ mc, lesson })} onLogout={() => { setSid(null); setOpen(null) }} onCert={setCert} />
+  else body = <Home studentId={sid} onOpen={(mc, lesson) => setOpen({ mc, lesson })} onLogout={() => { cloudLogout(); setSid(null); setOpen(null) }} onCert={setCert} />
 
   return (
     <div className={`ec ${theme === 'ivory' ? 'ivory' : ''}`}>
@@ -42,10 +47,12 @@ function Login({ onIn }: { onIn: (id: string) => void }) {
   const [name, setName] = useState('')
   const [pin, setPin] = useState('')
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const academy = useStore(s => s.settings.academyName)
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const r = studentLogin(name, pin)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true)
+    const r = isCloud ? await cloudLogin(name, pin) : studentLogin(name, pin)
+    setBusy(false)
     if (r.ok) onIn(r.id); else { setErr(r.msg); setPin('') }
   }
   return (
@@ -60,7 +67,7 @@ function Login({ onIn }: { onIn: (id: string) => void }) {
         <label className="block mb-2"><span className="text-[13px] font-semibold" style={{ color: 'var(--ec-muted)' }}>PIN 4자리</span>
           <input className="ec-input ec-mono mt-2 tracking-[0.5em]" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" type="password" placeholder="••••" /></label>
         {err && <div className="text-[14px] mt-3" style={{ color: 'var(--ec-bad)' }}>{err}</div>}
-        <button className="ec-btn ec-btn-primary w-full mt-6 h-[52px]" disabled={!name || pin.length < 4}>들어가기 <ChevronRight size={18} /></button>
+        <button className="ec-btn ec-btn-primary w-full mt-6 h-[52px]" disabled={!name || pin.length < 4 || busy}>{busy ? '확인 중…' : '들어가기'} <ChevronRight size={18} /></button>
         <p className="text-[12px] mt-6 text-center" style={{ color: 'var(--ec-faint)' }}>{academy} · {isCloud ? '서버 연결됨' : '미리보기 모드 (이 기기에 저장)'}</p>
       </motion.form>
     </div>
@@ -207,7 +214,7 @@ function Shop({ studentId, onClose }: { studentId: string; onClose: () => void }
   const [msg, setMsg] = useState('')
   return (
     <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: 'rgba(5,8,18,.55)' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-      <motion.div className="ec-panel w-full max-w-[760px] p-8" initial={{ y: 16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 10 }} transition={{ duration: 0.3, ease }} onClick={e => e.stopPropagation()}>
+      <motion.div className="ec-panel ec-modal w-full max-w-[760px] p-8" initial={{ y: 16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 10 }} transition={{ duration: 0.3, ease }} onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-6">
           <div><h2 className="text-[24px] font-bold">상점</h2><p className="text-[14px] mt-1" style={{ color: 'var(--ec-muted)' }}>코인으로 펫과 에디터를 꾸며요. 레벨이 오르면 새 아이템이 열려요.</p></div>
           <div className="flex items-center gap-3"><span className="ec-chip ec-text-accent" style={{ background: 'var(--ec-goal)' }}>● {l.coins} 코인</span><button aria-label="닫기" onClick={onClose} className="w-9 h-9 rounded-full ec-btn-ghost flex items-center justify-center"><X size={16} /></button></div>

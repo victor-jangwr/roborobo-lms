@@ -5,7 +5,7 @@ import { useStore } from '../lib/store'
 import { award, checkCourse, finishLesson, getProgress, learnerOf, saveStep, setCurrent, type MyCourse } from './actions'
 import { REWARD, levelOf } from './content'
 import { runPython, runTests, type RunOut, type TestResult } from './python'
-import type { CodeStep, Lesson, ParsonsStep, PredictStep, QuizStep, RunStep, SlideStep, Step, WrapStep } from './types'
+import type { CodeStep, Lesson, ParsonsStep, PredictStep, QuizStep, RobotStep, RunStep, ScratchStep, SlideStep, Step, WrapStep } from './types'
 import { Bar, CodeEditor, CodeView, PetAvatar } from './widgets'
 
 const ease = [0.22, 1, 0.36, 1] as const
@@ -41,7 +41,7 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
   const canGo = (i: number) => i <= Math.min(maxOpen, Math.max(current, prog?.steps[step.id]?.done ? idx + 1 : current))
   const next = () => { if (idx + 1 < lesson.steps.length && canGo(idx + 1)) setIdx(idx + 1) }
   const nextLocked = idx + 1 < lesson.steps.length && !canGo(idx + 1)
-  const waitingTeacher = !!live && idx + 1 > live.openStep && rec?.done
+  const waitingTeacher = !!live && idx + 1 < lesson.steps.length && idx + 1 > live.openStep && rec?.done
 
   return (
     <div className="h-screen flex flex-col overflow-hidden">
@@ -91,7 +91,7 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
         <div className="flex-1 flex items-center justify-center text-[13px]" style={{ color: 'var(--ec-muted)' }}>
           {waitingTeacher ? <span className="flex items-center gap-2"><Lock size={14} /> 선생님이 다음 스텝을 열어 주실 때까지 기다려요</span> : !rec?.done ? '이 스텝을 끝내면 다음 스텝이 열려요' : ''}
         </div>
-        {idx + 1 < lesson.steps.length && <button className="ec-btn ec-btn-primary" disabled={nextLocked || !rec?.done} onClick={next}>다음 스텝 <ChevronRight size={18} /></button>}
+        {idx + 1 < lesson.steps.length ? <button className="ec-btn ec-btn-primary" disabled={nextLocked || !rec?.done} onClick={next}>다음 스텝 <ChevronRight size={18} /></button> : rec?.done && <button className="ec-btn ec-btn-primary" onClick={onExit}>수업 목록으로 <ChevronRight size={18} /></button>}
       </footer>
 
       <AnimatePresence>
@@ -123,6 +123,8 @@ function StepView(p: SVProps) {
     case 'run': return <RunView {...p} step={p.step} />
     case 'parsons': return <ParsonsView {...p} step={p.step} />
     case 'wrap': return <WrapView {...p} step={p.step} />
+    case 'scratch': return <ScratchView {...p} step={p.step} />
+    case 'robot': return <RobotView {...p} step={p.step} />
     default: return <CodeTask {...p} step={p.step} />
   }
 }
@@ -235,7 +237,7 @@ function PredictView({ step, ctx, done, onDone }: SVProps & { step: PredictStep 
               <div className="text-[14px] font-semibold">얼마나 확신해요? XP를 걸어 보세요</div>
               <div className="text-[13px] mt-0.5" style={{ color: 'var(--ec-muted)' }}>맞히면 건 만큼 XP를 받아요. 틀려도 잃지 않아요.</div>
             </div>
-            <div className="flex gap-2">{[1, 2, 3].map(b => <button key={b} onClick={() => setBet(b)} className={bet === b ? 'ec-btn ec-btn-primary' : 'ec-btn ec-btn-ghost'} style={{ width: 64 }}>{b} XP</button>)}</div>
+            <div className="flex gap-2">{[1, 2, 3].map(b => <button key={b} onClick={() => setBet(b)} className={bet === b ? 'ec-btn ec-btn-primary' : 'ec-btn ec-btn-ghost'} style={{ width: 76, whiteSpace: 'nowrap' }}>{b} XP</button>)}</div>
           </div>
         )}
         {show && <Explain ok={picked === step.answer}>{step.explain}</Explain>}
@@ -494,5 +496,96 @@ function WrapView({ step, ctx, done, onDone, onCert, lessonCourse }: SVProps & {
         <div className="flex justify-end mt-8"><button className="ec-btn ec-btn-primary" disabled={!ev} onClick={finish}>{done ? '저장하기' : '차시 완주하기'} <Check size={16} /></button></div>
       </div>
     </Center>
+  )
+}
+
+function ScratchView({ step, ctx, done, onDone }: SVProps & { step: ScratchStep }) {
+  const s = useStore()
+  const rec = getProgress(s, ctx.studentId, ctx.lessonId)?.steps[step.id]
+  const [checks, setChecks] = useState<number[]>(rec?.checks ?? [])
+  const [file, setFile] = useState(rec?.file)
+  const src = `https://turbowarp.org/editor${step.starterUrl ? `?project_url=${encodeURIComponent(step.starterUrl)}` : ''}`
+  const ready = !!file && checks.length === step.checklist.length
+  const toggle = (i: number) => { const c = checks.includes(i) ? checks.filter(x => x !== i) : [...checks, i]; setChecks(c); saveStep(ctx, step.id, { checks: c }) }
+  const submit = () => {
+    saveStep(ctx, step.id, { done: true, correct: true, checks, file, attempts: (rec?.attempts ?? 0) + 1 })
+    if (!done) onDone(award(ctx.studentId, key(ctx, step.id), REWARD.scratch.xp, REWARD.scratch.coin) && { xp: REWARD.scratch.xp, coin: REWARD.scratch.coin, label: '작품 제출 완료!' })
+  }
+  return (
+    <div className="flex-1 flex gap-5 min-h-0">
+      <section className="ec-panel p-7 w-[30%] min-w-[320px] flex flex-col gap-4 overflow-auto ec-scroll">
+        <Kicker step={step} />
+        <h1 className="text-[24px] font-bold leading-tight -mt-2">{step.title}</h1>
+        <p className="text-[16px] leading-[1.75]" style={{ color: 'var(--ec-sub)' }}>{step.story}</p>
+        <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><div className="text-[12px] font-semibold ec-text-accent mb-1">목표</div><div className="text-[16px] font-semibold">{step.goal}</div></div>
+        <div>
+          <div className="text-[12px] font-semibold mb-2" style={{ color: 'var(--ec-muted)' }}>스스로 확인해요</div>
+          {step.checklist.map((c, i) => <button key={i} onClick={() => toggle(i)} className="w-full flex items-center gap-2.5 text-left text-[15px] mb-2"><span className={checks.includes(i) ? 'ec-grad' : ''} style={{ width: 22, height: 22, borderRadius: 6, border: checks.includes(i) ? 0 : '1.5px solid var(--ec-line-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ec-on-accent)', flexShrink: 0 }}>{checks.includes(i) && <Check size={14} />}</span>{c}</button>)}
+        </div>
+        <div className="p-4 rounded-2xl text-[14px] leading-relaxed" style={{ background: 'color-mix(in srgb, var(--ec-ink) 4%, transparent)' }}>
+          <b>저장하고 제출하는 법</b><br />편집기 위쪽 <b>File(파일) → Save to your computer(컴퓨터에 저장하기)</b>를 누르면 .sb3 파일이 내 컴퓨터에 저장돼요. 그 파일을 아래에서 골라 제출해요. 저장한 파일은 집에서도 스크래치로 열 수 있어요.
+        </div>
+        <label className="ec-btn ec-btn-ghost cursor-pointer">{file ? `${file.name} (${Math.round(file.size / 1024)}KB)` : '.sb3 파일 고르기'}
+          <input type="file" accept=".sb3" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) { const v = { name: f.name, size: f.size }; setFile(v); saveStep(ctx, step.id, { file: v }) } }} /></label>
+        <button className="ec-btn ec-btn-primary" disabled={!ready} onClick={submit}>{done ? '다시 제출' : '작품 제출하기'}</button>
+        {!ready && <div className="text-[12px] text-center" style={{ color: 'var(--ec-faint)' }}>확인 항목을 모두 체크하고 파일을 고르면 제출할 수 있어요</div>}
+      </section>
+      <section className="flex-1 min-w-0 flex flex-col gap-3">
+        <iframe title="스크래치 편집기" src={src} className="flex-1 w-full rounded-[20px]" style={{ border: '1px solid var(--ec-line)', background: '#fff' }} allow="microphone; camera; fullscreen" />
+        <div className="flex justify-between text-[12px]" style={{ color: 'var(--ec-faint)' }}><span>스크래치 호환 편집기(TurboWarp)를 사용해요</span><a href={src} target="_blank" rel="noreferrer" className="ec-text-accent">새 창에서 크게 열기</a></div>
+      </section>
+    </div>
+  )
+}
+
+async function shrinkPhoto(f: File): Promise<string> {
+  const url = URL.createObjectURL(f)
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url })
+    const k = Math.min(1, 900 / Math.max(img.width, img.height))
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.72)
+  } finally { URL.revokeObjectURL(url) }
+}
+
+function RobotView({ step, ctx, done, onDone }: SVProps & { step: RobotStep }) {
+  const s = useStore()
+  const rec = getProgress(s, ctx.studentId, ctx.lessonId)?.steps[step.id]
+  const [checks, setChecks] = useState<number[]>(rec?.checks ?? [])
+  const [photo, setPhoto] = useState(rec?.photo)
+  const allChecked = checks.length === step.parts.length
+  const ready = allChecked && (!step.photo || !!photo)
+  const toggle = (i: number) => { const c = checks.includes(i) ? checks.filter(x => x !== i) : [...checks, i]; setChecks(c); saveStep(ctx, step.id, { checks: c }) }
+  const submit = () => {
+    saveStep(ctx, step.id, { done: true, correct: true, checks, photo, attempts: (rec?.attempts ?? 0) + 1 })
+    if (!done) onDone(award(ctx.studentId, key(ctx, step.id), REWARD.robot.xp, REWARD.robot.coin) && { xp: REWARD.robot.xp, coin: REWARD.robot.coin, label: '로봇 완성!' })
+  }
+  return (
+    <div className="flex-1 flex gap-5 min-h-0">
+      {step.embedUrl && <section className="flex-1 min-w-0"><iframe title="조립 설명" src={step.embedUrl} className="w-full h-full rounded-[20px]" style={{ border: '1px solid var(--ec-line)' }} allowFullScreen /></section>}
+      <section className={`ec-panel p-7 flex flex-col gap-4 overflow-auto ec-scroll ${step.embedUrl ? 'w-[34%] min-w-[340px]' : 'flex-1 max-w-[900px] mx-auto'}`}>
+        <Kicker step={step} />
+        <h1 className="text-[24px] font-bold leading-tight -mt-2">{step.title}</h1>
+        <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><div className="text-[12px] font-semibold ec-text-accent mb-1">목표</div><div className="text-[16px] font-semibold">{step.goal}</div></div>
+        <div className="flex flex-col gap-2">
+          {step.parts.map((pt, i) => (
+            <button key={i} onClick={() => toggle(i)} className="flex items-start gap-3 p-4 rounded-2xl text-left" style={{ border: `1px solid ${checks.includes(i) ? 'var(--ec-line-2)' : 'var(--ec-line)'}`, background: checks.includes(i) ? 'var(--ec-goal)' : 'transparent' }}>
+              <span className={checks.includes(i) ? 'ec-grad' : ''} style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: checks.includes(i) ? 0 : '1.5px solid var(--ec-line-2)', color: 'var(--ec-on-accent)', fontWeight: 700, fontSize: 13 }}>{checks.includes(i) ? <Check size={15} /> : <span style={{ color: 'var(--ec-sub)' }}>{i + 1}</span>}</span>
+              <span><span className="block text-[16px] font-semibold">{pt.title}</span><span className="block text-[14px] mt-0.5 leading-relaxed" style={{ color: 'var(--ec-muted)' }}>{pt.body}</span></span>
+            </button>
+          ))}
+        </div>
+        <div className="text-[13px]" style={{ color: 'var(--ec-muted)' }}>조립 {checks.length} / {step.parts.length} 단계 완료</div>
+        <Bar pct={checks.length / Math.max(1, step.parts.length)} />
+        {step.photo && (
+          <label className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl cursor-pointer text-[14px]" style={{ border: '1.5px dashed var(--ec-line-2)', minHeight: 120 }}>
+            {photo ? <img src={photo} alt="완성한 로봇 사진" className="max-h-[220px] rounded-xl" /> : <><span className="font-semibold">완성한 로봇 사진 올리기</span><span style={{ color: 'var(--ec-muted)' }}>태블릿 카메라로 찍거나 사진을 골라요</span></>}
+            <input type="file" accept="image/*" capture="environment" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) { const d = await shrinkPhoto(f); setPhoto(d); saveStep(ctx, step.id, { photo: d }) } }} />
+          </label>
+        )}
+        <button className="ec-btn ec-btn-primary" disabled={!ready} onClick={submit}>{done ? '다시 제출' : '완성! 제출하기'}</button>
+      </section>
+    </div>
   )
 }

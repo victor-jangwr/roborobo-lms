@@ -8,6 +8,7 @@ import { assignCourse, coopGauge, endLive, getProgress, openAllSteps, openNextSt
 import { highlight } from '../learn/python'
 import { addDays } from '../lib/util'
 import '../learn/learn.css'
+import CourseEditor from '../learn/CourseEditor'
 
 const isCode = (k: string) => k === 'mission' || k === 'modify' || k === 'bug'
 const minsSince = (at: string | undefined, now: string) => at ? Math.round((Date.parse(now.replace(' ', 'T')) - Date.parse(at.replace(' ', 'T'))) / 60000) : 999
@@ -20,7 +21,7 @@ export default function Learn(_: { go: (r: Route) => void }) {
   const [ccId, setCcId] = useState<string>(ccs[0]?.id ?? '')
   const cc = ccs.find(c => c.id === ccId) ?? ccs[0]
   const course = s.courses.find(c => c.id === cc?.courseId)
-  const [tab, setTab] = useState<'live' | 'report' | 'assign'>(cc ? 'live' : 'assign')
+  const [tab, setTab] = useState<'live' | 'report' | 'assign' | 'edit'>(cc ? 'live' : 'assign')
   const [lessonId, setLessonId] = useState<string>(cc?.live?.lessonId ?? course?.lessons[0]?.id ?? '')
   const lesson = course?.lessons.find(l => l.id === lessonId) ?? course?.lessons[0]
   const studs = cc ? s.enrollments.filter(e => e.classId === cc.classId && (!e.end || e.end >= s.clock.date)).map(e => s.students.find(x => x.id === e.studentId)).filter(Boolean) as typeof s.students : []
@@ -30,18 +31,19 @@ export default function Learn(_: { go: (r: Route) => void }) {
   return (
     <div>
       <PageHead title="수업 · EduCode" sub="반에 코스를 배정하고, 라이브로 수업을 진행하고, 자동 리포트를 확인해요."
-        right={<Button variant="primary" icon={<ExternalLink size={15} />} onClick={() => window.open(`${location.pathname}?learn`, '_blank')}>학생 화면 열기</Button>} />
+        right={<Button variant="primary" icon={<ExternalLink size={15} />} onClick={() => window.open(`${location.pathname}?learn=${session.branchId}`, '_blank')}>학생 화면 열기</Button>} />
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {ccs.length > 0 && <Select value={cc?.id} onChange={e => { setCcId(e.target.value); const c = ccs.find(x => x.id === e.target.value); const co = s.courses.find(x => x.id === c?.courseId); setLessonId(c?.live?.lessonId ?? co?.lessons[0]?.id ?? '') }}>
           {ccs.map(c => <option key={c.id} value={c.id}>{s.classes.find(k => k.id === c.classId)?.name} · {s.courses.find(x => x.id === c.courseId)?.title}</option>)}
         </Select>}
-        <Tabs value={tab} onChange={setTab} items={[{ value: 'live', label: '수업 진행' }, { value: 'report', label: '리포트' }, { value: 'assign', label: '코스 배정' }]} />
+        <Tabs value={tab} onChange={setTab} items={[{ value: 'live', label: '수업 진행' }, { value: 'report', label: '리포트' }, { value: 'assign', label: '코스 배정' }, { value: 'edit', label: '코스 편집' }]} />
         {cc && <span className="text-[13px] text-muted">기간 {cc.start} ~ {cc.end} · {cc.openMode === 'all' ? '전체 공개' : '배운 주차까지 공개'}</span>}
       </div>
 
       {tab === 'assign' && <Assign />}
+      {tab === 'edit' && <CourseEditor />}
 
-      {tab !== 'assign' && cc && course && lesson && (
+      {tab !== 'assign' && tab !== 'edit' && cc && course && lesson && (
         <div className="grid gap-4" style={{ gridTemplateColumns: '260px minmax(0,1fr)' }}>
           <Card className="p-2 self-start">
             {course.lessons.map(l => {
@@ -191,7 +193,7 @@ function Assign() {
   const s = useStore()
   const today = s.clock.date
   const term = s.terms.find(t => t.id === s.activeTermId)
-  const [v, setV] = useState({ classId: s.classes[0]?.id ?? '', courseId: s.courses[0]?.id ?? '', start: today, end: term?.end ?? addDays(today, 90), openMode: 'taught' as 'taught' | 'all' })
+  const [v, setV] = useState({ classId: s.classes[0]?.id ?? '', courseId: s.courses[0]?.id ?? '', start: today, end: term && term.end > today ? term.end : addDays(today, 90), openMode: 'taught' as 'taught' | 'all' })
   const list = useMemo(() => s.classCourses.map(c => ({ c, k: s.classes.find(x => x.id === c.classId), co: s.courses.find(x => x.id === c.courseId) })), [s.classCourses, s.classes, s.courses])
   return (
     <div className="grid gap-4" style={{ gridTemplateColumns: '360px minmax(0,1fr)' }}>

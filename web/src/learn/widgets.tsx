@@ -1,6 +1,7 @@
-import { useMemo, useRef } from 'react'
+import { useId, useMemo, useRef } from 'react'
+import { PetArt } from './PetArt'
 import { highlight } from './python'
-import { PETS, stageOf } from './content'
+import { PETS, STAGES, stageOf } from './content'
 
 /** 문법 색칠 코드 에디터 (가벼운 textarea 방식, 탭=4칸, Ctrl+Enter 실행) */
 export function CodeEditor({ value, onChange, onRun, size = 16, readOnly, onPaste, minLines = 8 }: {
@@ -44,27 +45,24 @@ export function CodeEditor({ value, onChange, onRun, size = 16, readOnly, onPast
 export function PetAvatar({ species, level, size = 56, equipped = [] }: { species?: string; level: number; size?: number; equipped?: string[] }) {
   const p = PETS.find(x => x.id === species)
   const st = stageOf(level)
+  const uid = useId().replace(/:/g, '')
   if (!p) return <div className="rounded-full" style={{ width: size, height: size, background: 'color-mix(in srgb, var(--ec-ink) 10%, transparent)' }} />
-  const egg = st.name === '알'
-  const glow = st.name === '각성' || st.name === '전설'
-  const [c1, c2, c3] = p.colors
+  const idx = Math.max(0, STAGES.findIndex(x => x.name === st.name))
+  const egg = idx === 0
+  const k = egg ? 1 : [0, 0.78, 0.9, 1, 1][idx]
+  // 장식 위치: 머리 중심(50%, 46%)을 기준으로 성장 단계 크기에 맞춤
+  const y = (v: number) => `${94 - (94 - v) * k}%`, w = (v: number) => `${v * k}%`
+  const at = (top: number, width: number, h: number): React.CSSProperties => ({ position: 'absolute', top: y(top), left: '50%', width: w(width), height: size * h * k, transform: 'translate(-50%, -50%)' })
   return (
     <div className={egg ? 'ec-wobble' : 'ec-float'} role="img" aria-label={`${p.name} ${st.name}`} style={{ width: size, height: size, position: 'relative' }}>
-      <div style={{
-        width: '100%', height: '100%', borderRadius: egg ? '50% 50% 46% 46% / 58% 58% 42% 42%' : '50%',
-        background: `radial-gradient(circle at 35% 30%, ${c1}, ${c2} 55%, ${c3})`,
-        boxShadow: glow ? `0 0 ${size / 3}px ${c2}, 0 8px 20px rgba(0,0,0,.25)` : '0 8px 20px rgba(0,0,0,.22)',
-      }} />
+      <PetArt p={p} stage={idx} size={size} uid={uid} />
       {!egg && <>
-        <span style={{ position: 'absolute', top: '38%', left: '30%', width: size * 0.09, height: size * 0.11, borderRadius: 9, background: '#1C2033' }} />
-        <span style={{ position: 'absolute', top: '38%', right: '30%', width: size * 0.09, height: size * 0.11, borderRadius: 9, background: '#1C2033' }} />
+        {equipped.includes('crown') && idx < 4 && <span style={{ ...at(16, 30, 0.14), background: 'linear-gradient(135deg,#FFE08A,#E0A93A)', clipPath: 'polygon(0 100%,0 30%,25% 60%,50% 0,75% 60%,100% 30%,100% 100%)' }} />}
+        {equipped.includes('hat_beret') && !equipped.includes('crown') && <span style={{ ...at(21, 40, 0.13), borderRadius: '50% 50% 35% 35%', background: 'radial-gradient(circle at 40% 30%,#D2566A,#8E2333)' }} />}
+        {equipped.includes('glasses') && <span style={{ ...at(48, 36, 0.13), border: `${Math.max(1.5, size / 40)}px solid #1C2033`, borderRadius: 99, background: 'rgba(160,200,255,.18)' }} />}
+        {equipped.includes('scarf') && <span style={{ ...at(68, 40, 0.08), borderRadius: 8, background: 'linear-gradient(90deg,#3E7CB1,#5FA0D6)' }} />}
+        {equipped.includes('ribbon') && <span style={{ ...at(69, 18, 0.1), background: '#F06A9A', clipPath: 'polygon(0 0,50% 40%,100% 0,100% 100%,50% 60%,0 100%)' }} />}
       </>}
-      {egg && <span style={{ position: 'absolute', top: '45%', left: '22%', right: '22%', height: 2, background: `${c3}66`, transform: 'rotate(-8deg)' }} />}
-      {equipped.includes('crown') && <span style={{ position: 'absolute', top: -size * 0.12, left: '30%', width: '40%', height: size * 0.18, background: 'linear-gradient(135deg,#FFE08A,#E0A93A)', clipPath: 'polygon(0 100%,0 30%,25% 60%,50% 0,75% 60%,100% 30%,100% 100%)' }} />}
-      {equipped.includes('hat_beret') && !equipped.includes('crown') && <span style={{ position: 'absolute', top: -size * 0.06, left: '22%', width: '56%', height: size * 0.2, borderRadius: '50% 50% 30% 30%', background: '#B23A48' }} />}
-      {equipped.includes('ribbon') && <span style={{ position: 'absolute', bottom: '8%', left: '38%', width: '24%', height: size * 0.12, background: '#F06A9A', clipPath: 'polygon(0 0,50% 40%,100% 0,100% 100%,50% 60%,0 100%)' }} />}
-      {equipped.includes('glasses') && <span style={{ position: 'absolute', top: '34%', left: '22%', right: '22%', height: size * 0.17, border: '2px solid #1C2033', borderRadius: 99 }} />}
-      {equipped.includes('scarf') && <span style={{ position: 'absolute', bottom: '14%', left: '12%', right: '12%', height: size * 0.13, borderRadius: 8, background: '#3E7CB1' }} />}
     </div>
   )
 }

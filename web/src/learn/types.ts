@@ -25,8 +25,12 @@ export interface CodeStep extends StepBase {
   bugs?: number
 }
 export interface WrapStep extends StepBase { kind: 'wrap'; points: string[] }
+/** 스크래치: 화면 안 편집기에서 만들고 .sb3로 저장·제출 */
+export interface ScratchStep extends StepBase { kind: 'scratch'; story: string; goal: string; starterUrl?: string; checklist: string[] }
+/** 로봇 조립: 단계별 체크 + 완성 사진 제출 */
+export interface RobotStep extends StepBase { kind: 'robot'; goal: string; embedUrl?: string; parts: { title: string; body: string }[]; photo: boolean }
 
-export type Step = SlideStep | QuizStep | PredictStep | RunStep | ParsonsStep | CodeStep | WrapStep
+export type Step = SlideStep | QuizStep | PredictStep | RunStep | ParsonsStep | CodeStep | WrapStep | ScratchStep | RobotStep
 
 export interface Lesson { id: ID; week: number; title: string; summary: string; steps: Step[] }
 
@@ -47,7 +51,7 @@ export interface ClassCourse {
   live?: { lessonId: ID; openStep: number; at: string }   // 라이브 수업: 열린 스텝 번호(0부터)
 }
 
-export interface StepRecord { done: boolean; correct?: boolean; attempts: number; hints: number; code?: string; at?: string; bet?: number; pasted?: boolean }
+export interface StepRecord { done: boolean; correct?: boolean; attempts: number; hints: number; code?: string; at?: string; bet?: number; pasted?: boolean; checks?: number[]; file?: { name: string; size: number }; photo?: string; approved?: boolean }
 
 export interface LessonProgress {
   id: ID                                   // `${studentId}__${lessonId}`

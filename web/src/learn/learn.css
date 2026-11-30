@@ -25,6 +25,7 @@
 }
 .ec-panel { background: var(--ec-panel); border: 1px solid var(--ec-line); border-radius: 20px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--ec-shadow); }
 .ec-panel-2 { background: var(--ec-panel-2); border: 1px solid var(--ec-line); border-radius: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.ec-modal { background: color-mix(in srgb, var(--ec-bg) 96%, transparent); }
 .ec-grad { background: linear-gradient(135deg, var(--ec-a), var(--ec-b)); }
 .ec-btn { height: 44px; padding: 0 20px; border-radius: 12px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .15s, box-shadow .15s, opacity .15s; }
 .ec-btn:active { transform: translateY(1px) scale(.99); }
@@ -53,7 +54,9 @@
 @keyframes ec-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
 .ec-wobble { animation: ec-wobble 2.4s ease-in-out infinite; }
 .ec-float { animation: ec-float 3.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .ec-wobble, .ec-float { animation: none; } }
+@keyframes ec-twinkle { 0%, 100% { opacity: .35 } 50% { opacity: 1 } }
+.ec-twinkle path, span.ec-twinkle { animation: ec-twinkle 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ec-wobble, .ec-float, .ec-twinkle path, span.ec-twinkle { animation: none; } }
 
 @media print {
   body * { visibility: hidden; }
