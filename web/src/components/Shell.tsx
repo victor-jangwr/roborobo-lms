@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  BarChart3, CalendarCheck2, Network, NotebookPen, MessagesSquare, CalendarRange, Clock3, LayoutDashboard, LogOut, Menu, Settings2, Tablet, Users, Wallet, Layers, Building2,
+  BarChart3, CalendarCheck2, Network, NotebookPen, MessagesSquare, CalendarRange, Clock3, LayoutDashboard, LogOut, Menu, Settings2, Tablet, Users, Wallet, Layers, Building2, GraduationCap,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useStore } from '../lib/store'
@@ -14,7 +14,7 @@ import { useEffect } from 'react'
 import { Cloud, CloudOff, Loader2 } from 'lucide-react'
 import { Avatar, Button, Field, Input, Modal, ease } from './ui'
 
-export type Route = 'franchise' | 'dashboard' | 'chat' | 'consult' | 'classes' | 'students' | 'timetable' | 'schedule' | 'billing' | 'stats' | 'config' | 'kiosk'
+export type Route = 'franchise' | 'dashboard' | 'chat' | 'consult' | 'classes' | 'students' | 'timetable' | 'schedule' | 'billing' | 'stats' | 'config' | 'kiosk' | 'learn'
 
 export const NAV: { route: Route; label: string; icon: typeof Users; roles: string[] }[] = [
   { route: 'franchise', label: '가맹 본사', icon: Network, roles: ['hq'] },
@@ -22,6 +22,7 @@ export const NAV: { route: Route; label: string; icon: typeof Users; roles: stri
   { route: 'chat', label: '메신저', icon: MessagesSquare, roles: ['hq', 'owner', 'teacher'] },
   { route: 'consult', label: '상담', icon: NotebookPen, roles: ['hq', 'owner', 'teacher'] },
   { route: 'classes', label: '반 관리', icon: Layers, roles: ['hq', 'owner', 'teacher'] },
+  { route: 'learn', label: '수업 · EduCode', icon: GraduationCap, roles: ['hq', 'owner', 'teacher'] },
   { route: 'students', label: '학생', icon: Users, roles: ['hq', 'owner'] },
   { route: 'timetable', label: '시간표', icon: CalendarRange, roles: ['hq', 'owner', 'teacher'] },
   { route: 'schedule', label: '일정·보강', icon: CalendarCheck2, roles: ['hq', 'owner', 'teacher'] },

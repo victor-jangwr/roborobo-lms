@@ -1,0 +1,74 @@
+// EduCode(수업) 데이터 구조 — LMS와 같은 lms_records 에 kind 별로 저장됩니다.
+import type { ID } from '../lib/types'
+
+export type Subject = 'python' | 'c' | 'scratch' | 'robot'
+
+export interface TestCase { input: string; output: string; hidden?: boolean }
+
+interface StepBase { id: ID; title: string; stage: 'warmup' | 'concept' | 'predict' | 'run' | 'investigate' | 'modify' | 'make' | 'wrap' }
+
+/** 오늘의 이야기: 구글 슬라이드 임베드 주소가 있으면 그것을, 없으면 카드 슬라이드를 보여줌 */
+export interface SlideStep extends StepBase { kind: 'slide'; embedUrl?: string; cards: { head: string; body: string; code?: string }[] }
+export interface QuizStep extends StepBase { kind: 'quiz'; question: string; code?: string; options: string[]; answer: number; explain: string }
+export interface PredictStep extends StepBase { kind: 'predict'; code: string; stdin?: string; question: string; options: string[]; answer: number; explain: string }
+export interface RunStep extends StepBase { kind: 'run'; code: string; stdin: string; prompt: string; tryThis: string }
+export interface ParsonsStep extends StepBase { kind: 'parsons'; goal: string; lines: string[]; distractors?: string[]; explain: string }
+/** 버그 헌터·바꿔보기·미션: 코드를 작성하고 테스트로 채점 */
+export interface CodeStep extends StepBase {
+  kind: 'bug' | 'modify' | 'mission'
+  story: string; goal: string
+  starter: string
+  examples: { input: string; output: string }[]
+  conditions: string[]
+  tests: TestCase[]
+  hints: [string, string, string]
+  bugs?: number
+}
+export interface WrapStep extends StepBase { kind: 'wrap'; points: string[] }
+
+export type Step = SlideStep | QuizStep | PredictStep | RunStep | ParsonsStep | CodeStep | WrapStep
+
+export interface Lesson { id: ID; week: number; title: string; summary: string; steps: Step[] }
+
+export interface Course {
+  id: ID; branchId: ID; title: string; subject: Subject; level: string; description: string
+  badge: { name: string; color: string }
+  lessons: Lesson[]
+  /** 수료 조건: 미션 통과율 (0~1) */
+  passRate: number
+}
+
+/** 반에 코스를 배정: 기간이 지나면 학생 화면에서 자동으로 사라짐 */
+export interface ClassCourse {
+  id: ID; classId: ID; courseId: ID
+  start: string; end: string               // YYYY-MM-DD
+  openMode: 'taught' | 'all'               // 배운 주차까지만 / 전체 공개
+  openedLessons: ID[]                      // 강사가 수업을 시작한 차시
+  live?: { lessonId: ID; openStep: number; at: string }   // 라이브 수업: 열린 스텝 번호(0부터)
+}
+
+export interface StepRecord { done: boolean; correct?: boolean; attempts: number; hints: number; code?: string; at?: string; bet?: number; pasted?: boolean }
+
+export interface LessonProgress {
+  id: ID                                   // `${studentId}__${lessonId}`
+  studentId: ID; courseId: ID; lessonId: ID; classId: ID
+  steps: Record<ID, StepRecord>
+  current: number
+  selfEval?: 'easy' | 'ok' | 'hard'
+  startedAt: string; updatedAt: string; doneAt?: string
+}
+
+export type ThemeName = 'midnight' | 'ivory'
+
+export interface Learner {
+  id: ID                                   // = studentId
+  xp: number; coins: number
+  pet?: { species: string; name: string; adoptedAt: string }
+  badges: { courseId: ID; at: string }[]
+  certs: { courseId: ID; at: string; no: string }[]
+  claimed: string[]                        // 보상을 이미 받은 활동 키 (중복 지급 방지)
+  owned: string[]                          // 산 꾸미기 아이템
+  equipped: string[]
+  theme: ThemeName
+  coinDay?: { date: string; amount: number }
+}

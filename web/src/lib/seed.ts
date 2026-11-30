@@ -7,12 +7,16 @@ import { addDays, fromMin, monthOf, termFor, toMin, weekdayOf, ymd } from './uti
 import { seedConsults } from './consultSeed'
 import { seedChat } from './chatSeed'
 
+import type { ClassCourse, Course, Learner, LessonProgress } from '../learn/types'
+import { seedCourses, PY_COURSE_ID } from '../learn/content'
+
 export interface DB {
   branches: Branch[]; teachers: Teacher[]; terms: Term[]; classes: Klass[]
   students: Student[]; enrollments: Enrollment[]; attendances: Attendance[]
   makeups: Makeup[]; sms: SmsLog[]; products: Product[]; discountRules: DiscountRule[]
   studentDiscounts: StudentDiscount[]; invoices: Invoice[]; payments: Payment[]
   consults: Consult[]
+  courses: Course[]; classCourses: ClassCourse[]; progress: LessonProgress[]; learners: Learner[]
   channels: Channel[]; messages: Message[]; reads: Record<string, Record<string, string>>
   settings: Settings
 }
@@ -240,6 +244,11 @@ export function buildSeed(today: string, nowHM: string): DB {
     branches, teachers, terms, classes: [...classes, ...prevClasses], students, enrollments,
     attendances, makeups, sms: sms.sort((a, b) => b.at.localeCompare(a.at)), products, discountRules,
     studentDiscounts, invoices: [], payments: [], consults: [], channels: [], messages: [], reads: {}, settings: defaultSettings,
+    courses: seedCourses(B), classCourses: [], progress: [], learners: [],
+  }
+  // EduCode: 파이썬 반에 파이썬 입문 코스 배정 (1주차는 수업 시작 상태)
+  for (const k of classes.filter(c => /파이썬|Python/i.test(c.name)).slice(0, 2)) {
+    db.classCourses.push({ id: `cc_${k.id}`, classId: k.id, courseId: PY_COURSE_ID, start: addDays(today, -14), end: addDays(today, 76), openMode: 'taught', openedLessons: ['py_w1'] })
   }
 
   // 청구: 지난달 + 이번달

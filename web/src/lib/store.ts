@@ -505,7 +505,7 @@ export const useStore = create<State>()(persist((set, get) => ({
   storage: createJSONStorage(() => safeStorage),
   partialize: (s) => { if (isCloud) return {} as State; const { toasts, viewStudentId, ...rest } = s; void toasts; void viewStudentId; return rest as unknown as State },
   // 예전 미리보기 데이터에 없는 항목(상담 등)은 새 예시 데이터로 채움
-  merge: (p, c) => { const ps = (p ?? {}) as Partial<State>; return { ...c, ...ps, consults: ps.consults ?? c.consults, channels: ps.channels ?? c.channels, messages: ps.messages ?? c.messages, reads: ps.reads ?? c.reads, settings: { ...c.settings, ...(ps.settings ?? {}) } } as State },
+  merge: (p, c) => { const ps = (p ?? {}) as Partial<State>; return { ...c, ...ps, consults: ps.consults ?? c.consults, channels: ps.channels ?? c.channels, messages: ps.messages ?? c.messages, reads: ps.reads ?? c.reads, courses: ps.courses ?? c.courses, classCourses: ps.classCourses ?? c.classCourses, progress: ps.progress ?? c.progress, learners: ps.learners ?? c.learners, settings: { ...c.settings, ...(ps.settings ?? {}) } } as State },
   migrate: () => ({ ...fresh(), session: null }) as unknown as State,
 }))
 

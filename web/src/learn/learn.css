@@ -1,0 +1,64 @@
+/* EduCode 학생 화면 — 테마 변수. LMS 화면과 따로 동작합니다. */
+.ec {
+  --ec-bg: #0A0E1C; --ec-panel: rgba(18, 24, 46, 0.76); --ec-panel-2: rgba(9, 12, 24, 0.8); --ec-editor: #0D1224;
+  --ec-line: rgba(255, 255, 255, 0.08); --ec-line-2: rgba(244, 199, 123, 0.18);
+  --ec-ink: #E9ECF5; --ec-sub: #B9C0DA; --ec-muted: #8C95B8; --ec-faint: #5A6286;
+  --ec-a: #F4C77B; --ec-b: #FF7A6B; --ec-accent-text: #F4C77B; --ec-on-accent: #1A0F0C;
+  --ec-good: #6FD9A0; --ec-bad: #FF8A8A; --ec-goal: rgba(244, 199, 123, 0.10);
+  --tk-k: #FF8FB8; --tk-f: #7CC8FF; --tk-s: #A6E8B8; --tk-n: #FFB86B; --tk-o: #C9A8FF; --tk-c: #6E7799; --tk-p: #8C95B8;
+  --ec-tex: url('./art/midnight.webp');
+  --ec-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  min-height: 100vh; color: var(--ec-ink);
+  background: var(--ec-tex) center / cover fixed no-repeat, var(--ec-bg);
+  font-family: "IBM Plex Sans KR", system-ui, sans-serif;
+  word-break: keep-all;
+}
+.ec.ivory {
+  --ec-bg: #F4EEE4; --ec-panel: rgba(255, 255, 255, 0.86); --ec-panel-2: rgba(255, 255, 255, 0.92); --ec-editor: #FFFFFF;
+  --ec-line: rgba(28, 32, 51, 0.08); --ec-line-2: rgba(168, 116, 47, 0.25);
+  --ec-ink: #1C2033; --ec-sub: #3D4357; --ec-muted: #6B7085; --ec-faint: #A3A7B6;
+  --ec-a: #B98A3E; --ec-b: #D9897A; --ec-accent-text: #8A5E22; --ec-on-accent: #FFFFFF;
+  --ec-good: #1A7F37; --ec-bad: #C0392B; --ec-goal: rgba(185, 138, 62, 0.10);
+  --tk-k: #C2185B; --tk-f: #1F5FD1; --tk-s: #1A7F37; --tk-n: #B35900; --tk-o: #7C4DFF; --tk-c: #8A8FA3; --tk-p: #6B7085;
+  --ec-tex: url('./art/ivory.webp');
+  --ec-shadow: 0 20px 50px rgba(120, 90, 40, 0.12);
+}
+.ec-panel { background: var(--ec-panel); border: 1px solid var(--ec-line); border-radius: 20px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--ec-shadow); }
+.ec-panel-2 { background: var(--ec-panel-2); border: 1px solid var(--ec-line); border-radius: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.ec-grad { background: linear-gradient(135deg, var(--ec-a), var(--ec-b)); }
+.ec-btn { height: 44px; padding: 0 20px; border-radius: 12px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .15s, box-shadow .15s, opacity .15s; }
+.ec-btn:active { transform: translateY(1px) scale(.99); }
+.ec-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ec-btn-primary { background: linear-gradient(135deg, var(--ec-a), var(--ec-b)); color: var(--ec-on-accent); box-shadow: 0 10px 26px color-mix(in srgb, var(--ec-b) 35%, transparent); }
+.ec-btn-primary:hover:not(:disabled) { box-shadow: 0 14px 32px color-mix(in srgb, var(--ec-b) 45%, transparent); transform: translateY(-1px); }
+.ec-btn-ghost { border: 1px solid color-mix(in srgb, var(--ec-ink) 18%, transparent); color: var(--ec-ink); background: color-mix(in srgb, var(--ec-ink) 4%, transparent); }
+.ec-btn-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--ec-ink) 8%, transparent); }
+.ec-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.ec-mono { font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace; }
+.ec-input { height: 52px; border-radius: 14px; padding: 0 16px; font-size: 17px; background: color-mix(in srgb, var(--ec-ink) 5%, transparent); border: 1px solid var(--ec-line); color: var(--ec-ink); outline: none; width: 100%; }
+.ec-input:focus { border-color: var(--ec-a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ec-a) 25%, transparent); }
+.ec-text-accent { color: var(--ec-accent-text); }
+.ec-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.ec-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ec-ink) 15%, transparent); border-radius: 8px; }
+
+/* 코드 에디터: 투명 textarea 아래에 색칠된 코드 */
+.ec-code { position: relative; font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace; line-height: 1.85; tab-size: 4; }
+.ec-code pre, .ec-code textarea { margin: 0; padding: 16px 18px 16px 0; white-space: pre; overflow: hidden; font: inherit; line-height: inherit; letter-spacing: 0; border: 0; }
+.ec-code textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; background: transparent; color: transparent; caret-color: var(--ec-a); outline: none; overflow: auto; }
+.ec-code textarea::selection { background: color-mix(in srgb, var(--ec-a) 30%, transparent); color: transparent; }
+.tk-k { color: var(--tk-k); font-weight: 500; } .tk-f { color: var(--tk-f); } .tk-s { color: var(--tk-s); }
+.tk-n { color: var(--tk-n); } .tk-o { color: var(--tk-o); } .tk-c { color: var(--tk-c); font-style: italic; } .tk-p { color: var(--tk-p); }
+
+@keyframes ec-wobble { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(-4deg) } 75% { transform: rotate(4deg) } }
+@keyframes ec-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
+.ec-wobble { animation: ec-wobble 2.4s ease-in-out infinite; }
+.ec-float { animation: ec-float 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ec-wobble, .ec-float { animation: none; } }
+
+@media print {
+  body * { visibility: hidden; }
+  .ec-cert, .ec-cert * { visibility: visible; }
+  .ec-cert { position: fixed; inset: 0; margin: 0; box-shadow: none !important; }
+}
+
+.ec-tokens { --tk-k: #FF8FB8; --tk-f: #7CC8FF; --tk-s: #A6E8B8; --tk-n: #FFB86B; --tk-o: #C9A8FF; --tk-c: #6E7799; --tk-p: #8C95B8; }
