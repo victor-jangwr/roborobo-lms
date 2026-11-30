@@ -9,7 +9,7 @@ import type { CodeStep, Lesson, ParsonsStep, PredictStep, QuizStep, RobotStep, R
 import { Bar, CodeEditor, CodeView, PetAvatar } from './widgets'
 
 const ease = [0.22, 1, 0.36, 1] as const
-const STAGE_LABEL: Record<Step['stage'], string> = { warmup: '웜업', concept: '개념', predict: '① 예측', run: '② 실행', investigate: '③ 탐구', modify: '④ 바꾸기', make: '⑤ 만들기', wrap: '정리' }
+const STAGE_LABEL: Record<Step['stage'], string> = { warmup: '워밍업', concept: '개념', predict: '① 예측', run: '② 실행', investigate: '③ 탐구', modify: '④ 바꾸기', make: '⑤ 만들기', wrap: '정리' }
 
 export type Gain = { xp: number; coin: number; levelUp?: number; label?: string } | null
 interface Ctx { studentId: string; courseId: string; lessonId: string; classId: string }
@@ -513,7 +513,7 @@ function ScratchView({ step, ctx, done, onDone }: SVProps & { step: ScratchStep 
   }
   return (
     <div className="flex-1 flex gap-5 min-h-0">
-      <section className="ec-panel p-7 w-[30%] min-w-[320px] flex flex-col gap-4 overflow-auto ec-scroll">
+      <section className="ec-panel p-7 w-[30%] min-w-[320px] flex flex-col gap-4 overflow-auto ec-scroll [&>*]:shrink-0">
         <Kicker step={step} />
         <h1 className="text-[24px] font-bold leading-tight -mt-2">{step.title}</h1>
         <p className="text-[16px] leading-[1.75]" style={{ color: 'var(--ec-sub)' }}>{step.story}</p>
@@ -564,7 +564,7 @@ function RobotView({ step, ctx, done, onDone }: SVProps & { step: RobotStep }) {
   return (
     <div className="flex-1 flex gap-5 min-h-0">
       {step.embedUrl && <section className="flex-1 min-w-0"><iframe title="조립 설명" src={step.embedUrl} className="w-full h-full rounded-[20px]" style={{ border: '1px solid var(--ec-line)' }} allowFullScreen /></section>}
-      <section className={`ec-panel p-7 flex flex-col gap-4 overflow-auto ec-scroll ${step.embedUrl ? 'w-[34%] min-w-[340px]' : 'flex-1 max-w-[900px] mx-auto'}`}>
+      <section className={`ec-panel p-7 flex flex-col gap-4 overflow-auto ec-scroll [&>*]:shrink-0 ${step.embedUrl ? 'w-[34%] min-w-[340px]' : 'flex-1 max-w-[900px] mx-auto'}`}>
         <Kicker step={step} />
         <h1 className="text-[24px] font-bold leading-tight -mt-2">{step.title}</h1>
         <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><div className="text-[12px] font-semibold ec-text-accent mb-1">목표</div><div className="text-[16px] font-semibold">{step.goal}</div></div>
