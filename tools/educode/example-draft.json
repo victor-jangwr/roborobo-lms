@@ -1,0 +1,21 @@
+{
+  "course": { "title": "파이썬 첫걸음 12주", "subject": "python", "level": "초등 5~6학년", "badge": "PYTHON STARTER" },
+  "lessons": [
+    { "week": 4, "title": "갈림길 만들기: if 조건문", "summary": "조건에 따라 다른 길로 가는 프로그램을 만들어요", "ppt": "https://docs.google.com/presentation/d/1AbCdEf/edit",
+      "steps": [
+        { "kind": "slide", "stage": "warmup", "title": "놀이공원 키 재기", "cards": [
+          { "head": "키가 120cm 넘어야 탈 수 있어요", "body": "놀이기구 앞 직원은 키를 재고 ‘타도 돼요’ 또는 ‘다음에 타요’라고 말해요. 컴퓨터도 이렇게 갈림길에서 고를 수 있어요." } ] },
+        { "kind": "slide", "title": "if는 갈림길 표지판", "cards": [
+          { "head": "if 조건:", "body": "조건이 맞으면 아래 들여쓴 줄을 실행해요.", "code": "if height >= 120:\n    print(\"탑승 가능!\")" },
+          { "head": "else:", "body": "조건이 틀리면 else 아래 줄을 실행해요.", "code": "else:\n    print(\"다음에 타요\")" } ] },
+        { "kind": "quiz", "title": "표지판 읽기", "question": "if 아래 줄은 언제 실행될까요?", "options": ["항상", "조건이 맞을 때", "조건이 틀릴 때", "실행되지 않아요"], "answer": 1, "explain": "if 조건이 참(True)일 때만 들여쓴 줄을 실행해요." },
+        { "kind": "predict", "title": "누가 탈 수 있을까?", "code": "height = 110\nif height >= 120:\n    print(\"탑승 가능!\")\nelse:\n    print(\"다음에 타요\")", "options": ["탑승 가능!", "다음에 타요", "탑승 가능!\n다음에 타요", "아무것도 안 나와요"], "answer": 0, "explain": "110은 120보다 작아서 else 쪽으로 가요." },
+        { "kind": "run", "title": "내 키 넣어 보기", "code": "height = int(input())\nif height >= 120:\n    print(\"탑승 가능!\")\nelse:\n    print(\"다음에 타요\")", "stdin": "130", "prompt": "입력 숫자를 바꿔 실행해 보세요. 120을 넣으면 어떻게 될까요?", "tryThis": "기준을 140으로 바꿔 보세요" },
+        { "kind": "bug", "title": "고장 난 표지판", "story": "표지판이 거꾸로 붙었어요!", "goal": "점수가 60 이상이면 통과, 아니면 재도전을 출력해요", "starter": "score = int(input())\nif score < 60:\n    print(\"통과\")\nelse:\n    print(\"재도전\")", "solution": "score = int(input())\nif score >= 60:\n    print(\"통과\")\nelse:\n    print(\"재도전\")", "bugs": 1, "tests": [{ "input": "80" }, { "input": "30" }], "hints": ["비교 기호를 살펴봐요", "< 와 >= 중 어떤 게 맞을까요?", "if score >= 60:"] },
+        { "kind": "parsons", "title": "짝수 홀수 퍼즐", "goal": "입력한 수가 짝수면 짝수, 아니면 홀수를 출력해요", "lines": ["n = int(input())", "if n % 2 == 0:", "    print(\"짝수\")", "else:", "    print(\"홀수\")"], "distractors": ["if n % 2 = 0:"], "explain": "== 는 같은지 비교, = 는 저장이에요." },
+        { "kind": "modify", "title": "할인 가게", "story": "간식 가게에서 1000원 이상 사면 할인 쿠폰을 줘요.", "goal": "기준을 1000에서 2000으로 바꾸고, 쿠폰 대신 \"선물 증정\"을 출력해요", "starter": "money = int(input())\nif money >= 1000:\n    print(\"할인 쿠폰\")\nelse:\n    print(\"감사합니다\")", "solution": "money = int(input())\nif money >= 2000:\n    print(\"선물 증정\")\nelse:\n    print(\"감사합니다\")", "conditions": ["if 와 else 를 그대로 써요"], "tests": [{ "input": "2500" }, { "input": "1500" }], "hints": ["숫자 1000을 찾아요", "출력 글자도 바꿔요", "if money >= 2000:"] },
+        { "kind": "mission", "title": "게임 레벨 판정기", "story": "게임 점수에 따라 메달을 줘요!", "goal": "점수가 90 이상이면 금메달, 70 이상이면 은메달, 아니면 동메달을 출력해요", "starter": "", "solution": "s = int(input())\nif s >= 90:\n    print(\"금메달\")\nelif s >= 70:\n    print(\"은메달\")\nelse:\n    print(\"동메달\")", "conditions": ["elif 를 한 번 써요"], "examples": [{ "input": "95" }], "tests": [{ "input": "95" }, { "input": "75" }, { "input": "40" }, { "input": "90", "hidden": true }], "hints": ["큰 점수부터 차례로 물어봐요", "if → elif → else 순서예요", "if s >= 90:\n    ...\nelif s >= 70:\n    ..."] },
+        { "kind": "wrap", "title": "오늘 배운 것", "points": ["if 조건이 맞으면 들여쓴 줄을 실행해요", "else 는 아닐 때, elif 는 또 다른 조건", "== 는 비교, = 는 저장"] }
+      ] }
+  ]
+}

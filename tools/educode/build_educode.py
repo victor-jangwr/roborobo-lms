@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""EduCode 수업 파일 만들기: draft.json(사람이 쓰기 쉬운 초안) → 검사·실행 → <이름>.educode.json (LMS '수업 파일 불러오기'용)
+
+사용: python3 build_educode.py draft.json [출력파일]
+- 파이썬 정답(solution)을 실제로 실행해 채점 테스트·예시 출력을 채워 넣어요 (직접 쓴 output 은 무시하고 다시 계산).
+- 예측(predict) 정답 번호는 실제 실행 결과와 같은 보기로 맞춰요. 같은 보기가 없으면 오류.
+- 버그 찾기는 틀린 코드(starter)가 테스트 하나 이상에서 실패해야 해요.
+- 오류가 하나라도 있으면 파일을 만들지 않고 고칠 곳을 알려 줘요 (exit 1).
+"""
+import json, re, secrets, subprocess, sys, datetime
+
+KINDS = {'slide', 'quiz', 'predict', 'run', 'bug', 'parsons', 'modify', 'mission', 'scratch', 'robot', 'wrap'}
+STAGES = ['warmup', 'concept', 'predict', 'run', 'investigate', 'modify', 'make', 'wrap']
+DEFAULT_STAGE = {'slide': 'concept', 'quiz': 'concept', 'predict': 'predict', 'run': 'run', 'bug': 'investigate', 'parsons': 'investigate',
+                 'modify': 'modify', 'mission': 'make', 'scratch': 'make', 'robot': 'make', 'wrap': 'wrap'}
+SUBJECTS = {'python', 'c', 'scratch', 'robot'}
+# 학생 화면(Skulpt)과 똑같이: input() 안내 문구는 화면에 찍히지 않음
+PRELUDE = "import sys as _s, builtins as _b\n_b.input = lambda p='': (_s.stdin.readline() or (_ for _ in ()).throw(EOFError('입력이 모자라요'))).rstrip('\\n')\n"
+
+errors, warns = [], []
+rid = lambda p: f"{p}_{secrets.token_hex(3)}"
+def norm(s: str) -> str:
+    return '\n'.join(l.rstrip() for l in s.replace('\r', '').split('\n')).rstrip('\n')
+
+def run_py(code: str, stdin: str = ''):
+    try:
+        r = subprocess.run([sys.executable, '-c', PRELUDE + code], input=(stdin or '') + '\n', capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        return False, '5초 안에 끝나지 않아요 (무한 반복?)'
+    if r.returncode != 0:
+        return False, (r.stderr.strip().splitlines() or ['오류'])[-1]
+    return True, norm(r.stdout)
+
+def lint_py(code: str, where: str):
+    if re.search(r':=', code): errors.append(f'{where}: := 는 학생 화면에서 안 돼요')
+    if re.search(r'^\s*match\s+.+:\s*$', code, re.M): errors.append(f'{where}: match 문은 학생 화면에서 안 돼요')
+    if re.search(r'\bimport\s+random\b|\bfrom\s+random\b', code): errors.append(f'{where}: random 은 채점할 수 없어요 (결과가 매번 달라요)')
+    if re.search(r'\binput\s*\(\s*["\']', code): warns.append(f'{where}: input("안내") 의 안내 문구는 학생 화면 출력에 안 보여요. 문제 설명에 써 주세요')
+
+def embed(url: str) -> str:
+    u = (url or '').strip()
+    if not u: return ''
+    m = re.search(r'docs\.google\.com/presentation/d/(e/)?([\w-]+)', u)
+    if m: return f"https://docs.google.com/presentation/d/{'e/' if m.group(1) else ''}{m.group(2)}/embed?start=false&loop=false&delayms=3000"
+    m = re.search(r'canva\.com/design/([\w-]+)/([\w-]+)', u)
+    if m: return f'https://www.canva.com/design/{m.group(1)}/{m.group(2)}/view?embed'
+    return u
+
+def need(st, field, where, kind=str):
+    v = st.get(field)
+    if kind is str and (not isinstance(v, str) or not v.strip()): errors.append(f'{where}: {field} 가 비었어요'); return False
+    if kind is list and (not isinstance(v, list) or not v): errors.append(f'{where}: {field} 가 비었어요'); return False
+    return True
+
+def build_step(st: dict, subject: str, where: str, keys: list):
+    k = st.get('kind')
+    if k not in KINDS: errors.append(f'{where}: kind "{k}" 는 없는 활동이에요'); return None
+    stage = st.get('stage') or DEFAULT_STAGE[k]
+    if stage not in STAGES: errors.append(f'{where}: stage "{stage}" 는 쓸 수 없어요'); stage = DEFAULT_STAGE[k]
+    out = {'id': rid('st'), 'kind': k, 'stage': stage, 'title': (st.get('title') or '').strip()}
+    if not out['title']: errors.append(f'{where}: title 이 비었어요')
+    py = subject == 'python'
+    if k == 'slide':
+        cards = [{'head': c.get('head', ''), 'body': c.get('body', ''), **({'code': c['code']} if c.get('code') else {})} for c in st.get('cards', [])]
+        if not cards and not st.get('embedUrl'): errors.append(f'{where}: 설명 카드(cards)가 없어요')
+        out['cards'] = cards
+        if st.get('embedUrl'): out['embedUrl'] = embed(st['embedUrl'])
+    elif k in ('quiz', 'predict'):
+        opts = st.get('options') or []
+        if len(opts) != 4: errors.append(f'{where}: 보기(options)는 4개여야 해요 (지금 {len(opts)}개)')
+        ans = st.get('answer', 0)
+        if not isinstance(ans, int) or not 0 <= ans < max(1, len(opts)): errors.append(f'{where}: answer 는 0~3 번호예요')
+        out.update(options=opts, answer=ans, explain=st.get('explain', ''), question=st.get('question') or ('이 코드를 실행하면 어떻게 나올까요?' if k == 'predict' else ''))
+        if k == 'quiz': need(st, 'question', where)
+        if st.get('code'): out['code'] = st['code']
+        if k == 'predict':
+            if need(st, 'code', where) and py:
+                lint_py(st['code'], where)
+                ok, res = run_py(st['code'], st.get('stdin', ''))
+                if not ok: errors.append(f'{where}: 예측 코드 실행 오류 — {res}')
+                else:
+                    hit = [i for i, o in enumerate(opts) if norm(o) == res]
+                    if not hit: errors.append(f'{where}: 실제 출력 {res!r} 과 같은 보기가 없어요')
+                    elif len(hit) > 1: errors.append(f'{where}: 정답과 같은 보기가 2개 이상이에요')
+                    elif hit[0] != ans: warns.append(f'{where}: answer 를 {ans} → {hit[0]} 로 고쳤어요 (실제 출력 기준)'); out['answer'] = hit[0]
+            if st.get('stdin'): out['stdin'] = st['stdin']
+    elif k == 'run':
+        need(st, 'code', where)
+        out.update(code=st.get('code', ''), stdin=st.get('stdin', ''), prompt=st.get('prompt', ''), tryThis=st.get('tryThis', ''))
+        if py and st.get('code'):
+            lint_py(st['code'], where)
+            ok, res = run_py(st['code'], st.get('stdin', ''))
+            if not ok: errors.append(f'{where}: 실행 코드 오류 — {res}')
+    elif k == 'parsons':
+        lines = [l for l in st.get('lines', []) if l.strip()]
+        if len(lines) < 2: errors.append(f'{where}: 퍼즐 줄(lines)이 2줄 이상 필요해요')
+        need(st, 'goal', where)
+        out.update(goal=st.get('goal', ''), lines=lines, distractors=[l for l in st.get('distractors', []) if l.strip()], explain=st.get('explain', ''))
+        if py and lines:
+            try: compile('\n'.join(lines), 'puzzle', 'exec')
+            except SyntaxError as e: errors.append(f'{where}: 퍼즐 정답 코드 문법 오류 — {e.msg} ({e.lineno}번째 줄)')
+            for d in out['distractors']:
+                if d.strip() in [l.strip() for l in lines]: errors.append(f'{where}: 함정 줄이 정답 줄과 같아요: {d!r}')
+    elif k in ('bug', 'modify', 'mission'):
+        need(st, 'goal', where)
+        if k != 'mission': need(st, 'starter', where)
+        hints = (st.get('hints') or []) + ['', '', '']
+        if not all(h.strip() for h in hints[:3]): warns.append(f'{where}: 힌트 3개를 모두 채우면 좋아요')
+        tests = [{'input': t.get('input', ''), 'output': t.get('output', ''), **({'hidden': True} if t.get('hidden') else {})} for t in st.get('tests', [])]
+        examples = [{'input': e.get('input', ''), 'output': e.get('output', '')} for e in st.get('examples', [])]
+        if not tests: errors.append(f'{where}: 채점 테스트(tests)가 없어요')
+        sol = st.get('solution', '')
+        if py:
+            if not sol: errors.append(f'{where}: 파이썬 정답 코드(solution)가 필요해요 (테스트 출력을 계산해요)')
+            else:
+                lint_py(sol, where + ' 정답'); lint_py(st.get('starter', ''), where + ' 시작 코드')
+                for t in tests + examples:
+                    ok, res = run_py(sol, t['input'])
+                    if not ok: errors.append(f'{where}: 정답 코드가 입력 {t["input"]!r} 에서 오류 — {res}')
+                    else: t['output'] = res
+                if k == 'bug' and tests and st.get('starter'):
+                    fails = 0
+                    for t in tests:
+                        ok, res = run_py(st['starter'], t['input'])
+                        if not ok or res != t['output']: fails += 1
+                    if fails == 0: errors.append(f'{where}: 틀린 코드(starter)가 모든 테스트를 통과해요. 버그가 드러나는 테스트를 넣어 주세요')
+        elif any(not t['output'] for t in tests): errors.append(f'{where}: 테스트마다 output 을 적어 주세요')
+        out.update(story=st.get('story', ''), goal=st.get('goal', ''), starter=st.get('starter', ''), examples=examples,
+                   conditions=[c for c in st.get('conditions', []) if c.strip()], tests=tests, hints=hints[:3])
+        if k == 'bug': out['bugs'] = int(st.get('bugs') or 1)
+        if sol: keys.append({'id': out['id'], 'code': sol})
+    elif k == 'scratch':
+        need(st, 'goal', where); need(st, 'checklist', where, list)
+        out.update(story=st.get('story', ''), goal=st.get('goal', ''), checklist=st.get('checklist', []))
+        if st.get('starterUrl'): out['starterUrl'] = st['starterUrl']
+    elif k == 'robot':
+        need(st, 'goal', where); need(st, 'parts', where, list)
+        out.update(goal=st.get('goal', ''), parts=[{'title': p.get('title', ''), 'body': p.get('body', '')} for p in st.get('parts', [])], photo=st.get('photo', True))
+        if st.get('ppt'): out['embedUrl'] = embed(st['ppt'])
+    elif k == 'wrap':
+        need(st, 'points', where, list)
+        out['points'] = st.get('points', [])
+    return out
+
+def main():
+    if len(sys.argv) < 2: print(__doc__); sys.exit(2)
+    draft = json.load(open(sys.argv[1], encoding='utf-8'))
+    c = draft.get('course', {})
+    subject = c.get('subject', 'python')
+    if subject not in SUBJECTS: errors.append(f'course.subject 는 {sorted(SUBJECTS)} 중 하나예요')
+    if not c.get('title'): errors.append('course.title 이 비었어요')
+    keys, lessons = [], []
+    for L in draft.get('lessons', []):
+        wk = L.get('week')
+        where0 = f'{wk}주차'
+        if not isinstance(wk, int) or wk < 1: errors.append(f'{where0}: week 는 1 이상 숫자예요')
+        steps = []
+        if L.get('ppt'):
+            steps.append({'id': rid('st'), 'kind': 'slide', 'stage': 'concept', 'title': L.get('pptTitle') or '오늘의 수업', 'embedUrl': embed(L['ppt']), 'cards': []})
+        for i, st in enumerate(L.get('steps', []), 1):
+            s = build_step(st, subject, f"{where0} {i}번 활동({st.get('kind')} '{st.get('title', '')}')", keys)
+            if s: steps.append(s)
+        if not any(s['kind'] == 'wrap' for s in steps): warns.append(f'{where0}: 정리(wrap) 활동이 없어요')
+        if steps and steps[-1]['kind'] != 'wrap': warns.append(f'{where0}: 정리(wrap)는 맨 끝에 두는 게 좋아요')
+        lessons.append({'id': rid('ls'), 'week': wk, 'title': L.get('title', ''), 'summary': L.get('summary', ''), 'steps': steps})
+        if not L.get('title'): errors.append(f'{where0}: title 이 비었어요')
+    weeks = [l['week'] for l in lessons]
+    if len(weeks) != len(set(weeks)): errors.append(f'같은 주차 번호가 겹쳐요: {weeks}')
+    badge = c.get('badge') or c.get('title', '')
+    course = {'id': rid('course'), 'title': c.get('title', ''), 'subject': subject, 'level': c.get('level', ''), 'description': c.get('description', ''),
+              'badge': badge if isinstance(badge, dict) else {'name': badge, 'color': c.get('badgeColor', '#F4C77B')}, 'passRate': c.get('passRate', 0.8),
+              'lessons': sorted(lessons, key=lambda l: l['week'] or 0)}
+    for w in warns: print('⚠', w)
+    if errors:
+        for e in errors: print('✗', e)
+        print(f'\n오류 {len(errors)}개 — 파일을 만들지 않았어요. 고친 뒤 다시 실행하세요.'); sys.exit(1)
+    out = sys.argv[2] if len(sys.argv) > 2 else re.sub(r'[\\/:*?"<>|]', '', course['title']) + '.educode.json'
+    json.dump({'format': 'educode-course', 'version': 1, 'savedAt': datetime.datetime.now().isoformat(timespec='seconds'), 'course': course, 'keys': keys},
+              open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    for l in course['lessons']:
+        print(f"✓ {l['week']}주차 {l['title']} — 활동 {len(l['steps'])}개: " + ' → '.join(s['kind'] for s in l['steps']))
+    print(f'\n완료: {out}  (LMS → 수업 · EduCode → 코스 편집 → 수업 파일 불러오기)')
+
+if __name__ == '__main__':
+    main()
