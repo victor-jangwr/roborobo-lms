@@ -10,6 +10,8 @@ import Player from './Player'
 import { courseToFile, download, fileToCourse } from './courseFile'
 import { Download, Upload, Loader2 } from 'lucide-react'
 import { runTests, type TestResult } from './python'
+import { fileToSmallImage, hostCourseImages, uploadImage } from './images'
+import { ImageOff, ImagePlus } from 'lucide-react'
 import type { CodeStep, Course, Lesson, Step, StepKey, Subject, TestCase } from './types'
 import './learn.css'
 
@@ -353,28 +355,38 @@ function ImportDialog({ file, courses, current, onClose, onDone }: { file: { cou
   const [target, setTarget] = useState<string>(same?.id ?? (inc.length >= 6 || !current ? 'new' : current))
   const tc = courses.find(c => c.id === target)
   const clash = tc ? inc.filter(l => tc.lessons.some(x => x.week === l.week)).map(l => l.week) : []
-  const apply = () => {
+  const pics = inc.reduce((n, l) => n + l.steps.reduce((m, st) => m + (st.kind === 'slide' ? st.cards.filter(c => c.image).length : 0), 0), 0)
+  const [busy, setBusy] = useState(false)
+  const apply = async () => {
     const keys = file.keys
+    // 설명 그림을 서버 보관함에 올리고 주소로 바꿔 둠 (실패하면 파일째 그대로 둬도 화면에는 보여요)
+    setBusy(true)
+    const hosted = await hostCourseImages(file.course, file.course.branchId).catch(() => ({ course: file.course, uploaded: 0, kept: 0 }))
+    setBusy(false)
+    const fc = hosted.course
+    const incH = [...fc.lessons].sort((a, b) => a.week - b.week)
+    if (hosted.kept) s.toast({ title: `설명 그림 ${hosted.kept}장은 수업 파일 안에 그대로 두었어요`, body: '서버 그림 보관함이 없어요. 설정 SQL(setup.sql)을 다시 실행하면 다음부터 자동으로 올려요.', tone: 'warn' })
     if (target === 'new') {
-      useStore.setState(st => ({ courses: [...st.courses, file.course], stepKeys: [...st.stepKeys, ...keys] }))
+      useStore.setState(st => ({ courses: [...st.courses, fc], stepKeys: [...st.stepKeys, ...keys] }))
       s.toast({ title: `「${file.course.title}」 코스를 만들었어요`, body: `${inc.length}주차`, tone: 'good' })
-      return onDone(file.course.id, inc[0]?.id ?? '')
+      return onDone(fc.id, incH[0]?.id ?? '')
     }
     if (!tc) return
-    const weeks = new Set(inc.map(l => l.week))
-    const lessons = [...tc.lessons.filter(l => !weeks.has(l.week)), ...inc].sort((a, b) => a.week - b.week)
+    const weeks = new Set(incH.map(l => l.week))
+    const lessons = [...tc.lessons.filter(l => !weeks.has(l.week)), ...incH].sort((a, b) => a.week - b.week)
     putCourse({ ...tc, lessons })
     useStore.setState(st => ({ stepKeys: [...st.stepKeys, ...keys] }))
     s.toast({ title: `「${tc.title}」에 ${inc.length}주차를 넣었어요`, body: clash.length ? `${clash.join(', ')}주차는 새 내용으로 바꿨어요` : undefined, tone: 'good' })
-    onDone(tc.id, inc[0]?.id ?? '')
+    onDone(tc.id, incH[0]?.id ?? '')
   }
   return (
     <Modal open onClose={onClose} title="수업 파일 불러오기" sub={file.name} width={620}
-      footer={<><Button onClick={onClose}>취소</Button><Button variant="primary" onClick={apply}>{target === 'new' ? '새 코스로 만들기' : `${inc.length}개 주차 넣기`}</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>취소</Button><Button variant="primary" onClick={() => { void apply() }} disabled={busy}>{busy ? <><Loader2 size={14} className="animate-spin" /> 설명 그림 올리는 중…</> : target === 'new' ? '새 코스로 만들기' : `${inc.length}개 주차 넣기`}</Button></>}>
       <div className="grid gap-4">
         <div className="rounded-xl bg-sunken p-4">
           <div className="text-[12px] text-muted">{SUBJECTS.find(x => x.v === file.course.subject)?.label} · {file.course.level}</div>
           <div className="text-[17px] font-bold mt-0.5">{file.course.title}</div>
+          {pics > 0 && <div className="text-[12.5px] text-muted mt-1">설명 그림 {pics}장이 함께 들어가요</div>}
           <div className="grid gap-1 mt-3 max-h-[200px] overflow-auto">
             {inc.map(l => { const todo = l.steps.reduce((n, st) => n + missing(st).length, 0); return (
               <div key={l.id} className="flex items-center gap-2 text-[13.5px]"><b className="w-12 text-accent">{l.week}주차</b><span className="flex-1 truncate">{l.title}</span><span className="text-muted text-[12px]">활동 {l.steps.length}개</span>{todo ? <span className="text-amber-600 text-[12px]">채울 곳 {todo}</span> : <CheckCircle2 size={13} className="text-emerald-600" />}</div>
@@ -392,6 +404,31 @@ function ImportDialog({ file, courses, current, onClose, onDone }: { file: { cou
           : <span className="text-muted">같은 주차가 없어서 그대로 더해져요. 기존 주차는 바뀌지 않아요.</span>}</div>}
       </div>
     </Modal>
+  )
+}
+
+/** 설명 카드 그림: 미리보기 · 바꾸기 · 빼기 (고른 그림은 줄여서 서버 보관함에 올려요) */
+function CardImage({ image, onChange }: { image?: string; onChange: (v: string | undefined) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const pick = async (f?: File) => {
+    if (!f) return
+    setBusy(true)
+    try {
+      const data = await fileToSmallImage(f)
+      const url = await uploadImage(data, useStore.getState().session?.branchId ?? '')
+      onChange(url ?? data)
+    } catch { /* 그림이 아닌 파일 */ } finally { setBusy(false); if (ref.current) ref.current.value = '' }
+  }
+  return (
+    <div className="flex items-center gap-2">
+      {image ? <img src={image} alt="" className="h-16 aspect-video object-contain rounded-md border border-line bg-white" /> : <div className="h-16 aspect-video rounded-md border border-dashed border-line flex items-center justify-center text-faint"><ImageOff size={16} /></div>}
+      <div className="flex flex-col gap-1 items-start">
+        <button className="text-[12.5px] text-accent inline-flex items-center gap-1" disabled={busy} onClick={() => ref.current?.click()}>{busy ? <Loader2 size={12} className="animate-spin" /> : <ImagePlus size={12} />} {image ? '그림 바꾸기' : '설명 그림 넣기'}</button>
+        {image && <button className="text-[12px] text-muted" onClick={() => onChange(undefined)}>그림 빼기</button>}
+      </div>
+      <input ref={ref} type="file" accept="image/*" hidden onChange={e => { void pick(e.target.files?.[0]) }} />
+    </div>
   )
 }
 
@@ -492,6 +529,7 @@ export function Body({ st, set, subject }: { st: Step; set: (p: Partial<Step>) =
             <Input value={c.head} placeholder="카드 제목" onChange={e => set({ cards: st.cards.map((x, j) => j === i ? { ...x, head: e.target.value } : x) })} />
             <Area value={c.body} rows={2} placeholder="쉽고 짧게 설명해요" onChange={v => set({ cards: st.cards.map((x, j) => j === i ? { ...x, body: v } : x) })} />
             <Area value={c.code ?? ''} rows={2} code placeholder="(선택) 예시 코드" onChange={v => set({ cards: st.cards.map((x, j) => j === i ? { ...x, code: v || undefined } : x) })} />
+            <CardImage image={c.image} onChange={image => set({ cards: st.cards.map((x, j) => j === i ? { ...x, image } : x) })} />
             <button className="text-left text-[12px] text-rose-600" onClick={() => set({ cards: st.cards.filter((_, j) => j !== i) })}>카드 빼기</button>
           </div>)}
           <button className="text-left text-[13px] text-muted" onClick={() => set({ cards: [...st.cards, { head: '', body: '' }] })}>+ 카드 추가</button>
