@@ -215,7 +215,7 @@ function Assign() {
           <tbody>
             {list.map(({ c, k, co }) => (
               <tr key={c.id} className="border-b border-line/60">
-                <td className="px-5 py-2.5 font-medium">{k?.name ?? '삭제된 반'}</td><td>{co?.title}</td><td className="text-muted">{c.start} ~ {c.end}</td>
+                <td className="px-5 py-2.5 font-medium">{k?.name ?? '삭제된 반'}<span className="block text-[12px] font-normal text-muted">학생 {s.enrollments.filter(e => e.classId === c.classId && (!e.end || e.end >= today)).length}명</span></td><td>{co?.title}</td><td className="text-muted">{c.start} ~ {c.end}</td>
                 <td><button className="text-accent text-[13px]" onClick={() => assignCourse({ classId: c.classId, courseId: c.courseId, start: c.start, end: c.end, openMode: c.openMode === 'all' ? 'taught' : 'all' })}>{c.openMode === 'all' ? '전체 공개' : '배운 주차까지'}</button></td>
                 <td>{c.end < today ? <Pill>종료됨</Pill> : c.start > today ? <Pill tone="accent">예정</Pill> : <Pill tone="good">진행 중</Pill>}</td>
                 <td className="pr-4 text-right"><Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => removeAssignment(c.id)}>배정 해제</Button></td>

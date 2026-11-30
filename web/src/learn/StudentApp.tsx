@@ -142,7 +142,13 @@ function Home({ studentId, onOpen, onLogout, onCert }: { studentId: string; onOp
                 <div className="w-[220px]"><div className="text-[12px] mb-1.5" style={{ color: 'var(--ec-muted)' }}>진행 {Math.min(contProg?.current ?? 0, cont.l.steps.length)} / {cont.l.steps.length} 스텝</div><Bar pct={(contProg?.current ?? 0) / cont.l.steps.length} /></div>
                 {cont.mc.cc.live?.lessonId === cont.l.id && <span className="ec-chip" style={{ background: 'color-mix(in srgb, var(--ec-b) 18%, transparent)', color: 'var(--ec-b)' }}>● 지금 라이브 수업 중</span>}
               </div>
-            </> : <h1 className="text-[28px] font-bold mt-1">{courses.length ? '열린 수업을 모두 마쳤어요! 다음 수업을 기다려요' : '아직 배정된 수업이 없어요'}</h1>}
+            </> : <>
+              <h1 className="text-[28px] font-bold mt-1">{courses.length ? '열린 수업을 모두 마쳤어요! 다음 수업을 기다려요' : '아직 배정된 수업이 없어요'}</h1>
+              {!courses.length && <p className="text-[14px] mt-2" style={{ color: 'var(--ec-muted)' }}>{(() => {
+                const mine = s.enrollments.filter(e => e.studentId === studentId && (!e.end || e.end >= s.clock.date)).map(e => s.classes.find(k => k.id === e.classId)?.name).filter(Boolean)
+                return mine.length ? `내 반: ${mine.join(', ')} · 선생님이 이 반에 코스를 배정하면 여기에 나와요` : '아직 반에 등록되지 않았어요. 선생님께 말씀해 주세요'
+              })()}</p>}
+            </>}
           </motion.section>
 
           {courses.map((mc, ci) => {
