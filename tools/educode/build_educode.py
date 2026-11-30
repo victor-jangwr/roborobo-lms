@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """EduCode 수업 파일 만들기: draft.json(사람이 쓰기 쉬운 초안) → 검사·실행 → <이름>.educode.json (LMS '수업 파일 불러오기'용)
 
-사용: python3 build_educode.py draft.json [출력파일]
+사용: python3 build_educode.py 초안.json [초안2.json ...] [-o 출력파일.educode.json]
+   여러 파일을 주면 하나의 코스로 합쳐요 (course 정보는 처음 나오는 것, lessons 는 모두 이어 붙임).
 - 파이썬 정답(solution)을 실제로 실행해 채점 테스트·예시 출력을 채워 넣어요 (직접 쓴 output 은 무시하고 다시 계산).
 - 예측(predict) 정답 번호는 실제 실행 결과와 같은 보기로 맞춰요. 같은 보기가 없으면 오류.
 - 버그 찾기는 틀린 코드(starter)가 테스트 하나 이상에서 실패해야 해요.
@@ -143,8 +144,13 @@ def build_step(st: dict, subject: str, where: str, keys: list):
     return out
 
 def main():
-    if len(sys.argv) < 2: print(__doc__); sys.exit(2)
-    draft = json.load(open(sys.argv[1], encoding='utf-8'))
+    args = sys.argv[1:]
+    out_path = None
+    if '-o' in args:
+        i = args.index('-o'); out_path = args[i + 1]; args = args[:i] + args[i + 2:]
+    if not args: print(__doc__); sys.exit(2)
+    drafts = [json.load(open(a, encoding='utf-8')) for a in args]
+    draft = {'course': next((d['course'] for d in drafts if d.get('course')), {}), 'lessons': [l for d in drafts for l in d.get('lessons', [])]}
     c = draft.get('course', {})
     subject = c.get('subject', 'python')
     if subject not in SUBJECTS: errors.append(f'course.subject 는 {sorted(SUBJECTS)} 중 하나예요')
@@ -174,7 +180,7 @@ def main():
     if errors:
         for e in errors: print('✗', e)
         print(f'\n오류 {len(errors)}개 — 파일을 만들지 않았어요. 고친 뒤 다시 실행하세요.'); sys.exit(1)
-    out = sys.argv[2] if len(sys.argv) > 2 else re.sub(r'[\\/:*?"<>|]', '', course['title']) + '.educode.json'
+    out = out_path or re.sub(r'[\\/:*?"<>|]', '', course['title']) + '.educode.json'
     json.dump({'format': 'educode-course', 'version': 1, 'savedAt': datetime.datetime.now().isoformat(timespec='seconds'), 'course': course, 'keys': keys},
               open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for l in course['lessons']:
