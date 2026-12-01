@@ -161,10 +161,10 @@ function Explain({ ok, children }: { ok: boolean; children: ReactNode }) {
 function CardPic({ src, alt }: { src: string; alt: string }) {
   const [ok, setOk] = useState(false)
   return (
-    <div className="w-full mb-6 rounded-2xl overflow-hidden relative" style={{ aspectRatio: '16 / 9', maxHeight: 340, background: 'color-mix(in srgb, var(--ec-ink) 4%, #fff)' }}>
+    <div className="w-full mb-6 rounded-2xl overflow-hidden relative" style={{ aspectRatio: '16 / 9', maxHeight: 460, background: 'color-mix(in srgb, var(--ec-ink) 4%, transparent)' }}>
       {!ok && <div className="absolute inset-0 animate-pulse" style={{ background: 'color-mix(in srgb, var(--ec-ink) 6%, transparent)' }} />}
       <img src={src} alt={alt} decoding="async" fetchPriority="high" onLoad={() => setOk(true)} onError={() => setOk(true)}
-        className="w-full h-full object-contain transition-opacity duration-300" style={{ opacity: ok ? 1 : 0, background: '#fff' }} />
+        className="absolute inset-0 w-full h-full object-cover transition-opacity duration-300" style={{ opacity: ok ? 1 : 0 }} />
     </div>
   )
 }
