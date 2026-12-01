@@ -127,6 +127,9 @@ def build_step(st: dict, subject: str, where: str, keys: list):
         if not all(h.strip() for h in hints[:3]): warns.append(f'{where}: 힌트 3개를 모두 채우면 좋아요')
         tests = [{'input': t.get('input', ''), 'output': t.get('output', ''), **({'hidden': True} if t.get('hidden') else {})} for t in st.get('tests', [])]
         examples = [{'input': e.get('input', ''), 'output': e.get('output', '')} for e in st.get('examples', [])]
+        if not examples and tests:  # 예시가 없으면 첫 공개 테스트를 예시로 (학생 '실행' 버튼 입력값)
+            first = next((t for t in tests if not t.get('hidden')), tests[0])
+            examples = [{'input': first['input'], 'output': ''}]
         if not tests: errors.append(f'{where}: 채점 테스트(tests)가 없어요')
         sol = st.get('solution', '')
         if py:
