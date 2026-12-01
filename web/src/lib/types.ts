@@ -111,6 +111,8 @@ export interface Payment {
   id: ID; invoiceId: ID; amount: number; method: PayMethod; paidAt: string; note?: string
   /** 온라인 결제(PG) 연결 후 채워지는 승인 정보 */
   pg?: { provider: string; tid: string; approvedAt: string; receiptUrl?: string }
+  /** 매장 카드 단말기로 받은 경우: 카드사·승인번호 (카드 번호는 저장하지 않음) */
+  card?: { issuer?: string; approval?: string; matched?: boolean }
 }
 
 export interface Settings {

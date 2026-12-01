@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { buildSeed, classItems, invoiceCategory, itemCategory, splitMixedInvoices, invoiceTotal, itemTotal, makeInvoices, reapplyDiscounts, repriceUnpaid, specialInvoice, type DB } from './seed'
 import type {
-  Attendance, Channel, ClassSlot, Consult, Klass, Member, Message, Makeup, PayMethod, Product, Session, Settings, Student, Teacher, Term,
+  Attendance, Channel, ClassSlot, Consult, Klass, Member, Message, Makeup, PayMethod, Payment, Product, Session, Settings, Student, Teacher, Term,
 } from './types'
 import { addDays, hm, monthOf, nextGrade, termFor, toMin, uid, weekdayOf, ymd } from './util'
 import { cloud, isCloud, type Me } from './cloud'
@@ -91,7 +91,7 @@ interface State extends DB {
   toggleStudentDiscount: (studentId: string, ruleId: string) => void
   generateInvoices: (month: string) => number
   billSpecial: (productId: string, studentIds: string[], extra?: { label: string; amount: number }) => number
-  addPayment: (invoiceId: string, amount: number, method: PayMethod, note?: string, paidAt?: string) => void
+  addPayment: (invoiceId: string, amount: number, method: PayMethod, note?: string, paidAt?: string, extra?: Pick<Payment, 'card'>) => void
   removePayment: (id: string) => void
   deleteInvoice: (id: string) => void
 
@@ -458,7 +458,7 @@ export const useStore = create<State>()(persist((set, get) => ({
     set({ invoices: [...s.invoices, ...invs] })
     return invs.length
   },
-  addPayment: (invoiceId, amount, method, note, paidAt) => set(s => ({ payments: [...s.payments, { id: uid('pay'), invoiceId, amount, method, paidAt: paidAt || s.clock.date, ...(note ? { note } : {}) }] })),
+  addPayment: (invoiceId, amount, method, note, paidAt, extra) => set(s => ({ payments: [...s.payments, { id: uid('pay'), invoiceId, amount, method, paidAt: paidAt || s.clock.date, ...(note ? { note } : {}), ...(extra ?? {}) }] })),
   removePayment: (id) => set(s => ({ payments: s.payments.filter(p => p.id !== id) })),
   deleteInvoice: (id) => set(s => ({ invoices: s.invoices.filter(i => i.id !== id), payments: s.payments.filter(p => p.invoiceId !== id) })),
 

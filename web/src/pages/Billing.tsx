@@ -2,8 +2,11 @@ import { MyRoyalty } from './Franchise'
 import { DEFAULT_PAY_TEXT, createPayLink, isTestKey, onlinePayReady, payText, remainOf, sendPayLinks, unpaidInvoices } from '../lib/payments'
 import { errText, isCloud } from '../lib/cloud'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Receipt, Send, Sparkles, Tag, Trash2, UserPlus, Users } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, Download, Pencil, Plus, Receipt, Send, Sparkles, Tag, Trash2, UserPlus, Users } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import QRCode from 'qrcode'
+import Reconcile from './Reconcile'
 import type { Route } from '../components/Shell'
 import { Button, Card, CardHead, CountUp, Empty, Field, Input, Modal, PageHead, Pill, Select, Tabs, ease, rise } from '../components/ui'
 import { paidOf, payState, studentClasses, type PayState } from '../lib/derive'
@@ -21,17 +24,18 @@ function CatPill({ c }: { c: InvoiceCategory }) {
 const PS: Record<PayState, [string, 'good' | 'late' | 'bad']> = { paid: ['완납', 'good'], partial: ['부분납', 'late'], unpaid: ['미납', 'bad'] }
 const KIND: Record<Product['kind'], string> = { tuition: '정규 수업', special: '특강', material: '교재·교구' }
 const METHOD: Record<PayMethod, string> = { card: '카드', transfer: '계좌이체', cash: '현금', etc: '기타' }
+const ISSUERS = ['신한', '삼성', 'KB국민', '현대', '롯데', '하나', '우리', 'BC', 'NH농협', 'IBK기업', '카카오페이', '토스페이', '기타']
 
 export default function Billing(_: { go: (r: Route) => void }) {
-  const [tab, setTab] = useState<'invoices' | 'products' | 'discounts'>('invoices')
+  const [tab, setTab] = useState<'invoices' | 'reconcile' | 'products' | 'discounts'>('invoices')
   return (
     <div>
       <PageHead title="결제" sub="상품(가격표) → 청구(학생별) → 수납(받은 돈) 순서로 관리합니다. 할인은 청구할 때 학생별로 붙어요." />
       <MyRoyalty />
-      <Tabs value={tab} onChange={setTab} className="mb-5" items={[{ value: 'invoices', label: '청구 · 수납' }, { value: 'products', label: '상품 · 특강' }, { value: 'discounts', label: '할인' }]} />
+      <Tabs value={tab} onChange={setTab} className="mb-5" items={[{ value: 'invoices', label: '청구 · 수납' }, { value: 'reconcile', label: '단말기 매출 대조' }, { value: 'products', label: '상품 · 특강' }, { value: 'discounts', label: '할인' }]} />
       <AnimatePresence mode="wait">
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease }}>
-          {tab === 'invoices' ? <Invoices /> : tab === 'products' ? <Products /> : <Discounts />}
+          {tab === 'invoices' ? <Invoices /> : tab === 'reconcile' ? <Reconcile /> : tab === 'products' ? <Products /> : <Discounts />}
         </motion.div>
       </AnimatePresence>
     </div>
@@ -167,14 +171,16 @@ function PayModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const inv = db.invoices.find(i => i.id === id)
   const remain = inv ? invoiceTotal(inv) - paidOf(db, inv) : 0
   const [amount, setAmount] = useState(0), [method, setMethod] = useState<PayMethod>('card'), [note, setNote] = useState(''), [date, setDate] = useState('')
-  const [mode, setMode] = useState<'record' | 'link'>('record')
+  const [mode, setMode] = useState<'record' | 'link' | 'qr'>('record')
+  const [issuer, setIssuer] = useState(''), [approval, setApproval] = useState('')
   const [key, setKey] = useState<unknown>(null)
-  if (id !== key) { setKey(id); setAmount(remain); setNote(''); setDate(db.clock.date); setMode(remain > 0 && onlinePayReady(db.settings) ? 'link' : 'record') }
+  if (id !== key) { setKey(id); setAmount(remain); setNote(''); setIssuer(''); setApproval(''); setDate(db.clock.date); setMode('record') }
   if (!inv) return <Modal open={false} onClose={onClose} title="">{null}</Modal>
   const s = db.students.find(x => x.id === inv.studentId)!
   const pays = db.payments.filter(p => p.invoiceId === inv.id)
   const save = () => {
-    add(inv.id, amount, method, note.trim() || undefined, date)
+    const card = method === 'card' && (issuer || approval.trim()) ? { card: { ...(issuer ? { issuer } : {}), ...(approval.trim() ? { approval: approval.trim() } : {}) } } : undefined
+    add(inv.id, amount, method, note.trim() || (method === 'card' && issuer ? `${issuer} 단말기` : undefined), date, card)
     toast({ title: `${s.name} ${METHOD[method]} ${won(amount)} 수납`, body: amount >= remain ? '완납 처리됐어요' : `${won(remain - amount)} 남았어요`, tone: 'good' })
     onClose()
   }
@@ -188,7 +194,7 @@ function PayModal({ id, onClose }: { id: string | null; onClose: () => void }) {
             {pays.map(p => <li key={p.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
               <span className={cls('text-[11px] font-semibold px-1.5 py-0.5 rounded', p.pg ? 'bg-accent-soft text-accent' : 'bg-sunken text-muted')}>{p.pg ? '온라인 ' : ''}{METHOD[p.method]}</span>
               <span className="text-muted num">{p.paidAt.slice(5).replace('-', '/')}</span>
-              <span className="flex-1 truncate text-faint">{p.note}</span>
+              <span className="flex-1 truncate text-faint">{p.note}{p.card?.approval && ` · 승인 ${p.card.approval}`}{p.card?.matched && <span className="ml-1 text-good">· 단말기 확인됨</span>}</span>
               <span className="num font-semibold">{won(p.amount)}</span>
               {p.pg?.receiptUrl ? <a href={p.pg.receiptUrl} target="_blank" rel="noreferrer" className="text-accent text-[12px]">영수증</a>
                 : !p.pg && <button aria-label="수납 기록 삭제" className="text-faint hover:text-bad p-1" onClick={() => { remove(p.id); toast({ title: '수납 기록을 지웠어요', body: `${METHOD[p.method]} ${won(p.amount)}`, tone: 'info' }) }}><Trash2 size={14} /></button>}
@@ -197,11 +203,12 @@ function PayModal({ id, onClose }: { id: string | null; onClose: () => void }) {
           {pays.some(p => p.pg) && <p className="text-[11px] text-faint mt-1">온라인 결제 취소·환불은 토스페이먼츠 상점관리자에서 해 주세요.</p>}
         </div>}
         {remain > 0 && <>
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => setMode('link')} className={cls('rounded-lg border px-3 py-2.5 text-left', mode === 'link' ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent/40')}><span className={cls('block text-[14px] font-semibold', mode === 'link' && 'text-accent')}>결제 링크 보내기</span><span className="block text-[12px] text-muted">학부모가 카드·계좌이체로 직접 결제</span></button>
-            <button onClick={() => setMode('record')} className={cls('rounded-lg border px-3 py-2.5 text-left', mode === 'record' ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent/40')}><span className={cls('block text-[14px] font-semibold', mode === 'record' && 'text-accent')}>받은 돈 기록하기</span><span className="block text-[12px] text-muted">단말기·이체·현금으로 이미 받음</span></button>
+          <div className="grid grid-cols-3 gap-2">
+            {([['record', '단말기·현금 받음', '받은 돈 기록하기'], ['qr', '현장 QR 결제', '휴대폰으로 찍어 결제'], ['link', '결제 링크 보내기', '문자로 보내 집에서 결제']] as const).map(([m, t, d]) => (
+              <button key={m} onClick={() => setMode(m)} className={cls('rounded-lg border px-3 py-2.5 text-left', mode === m ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent/40')}><span className={cls('block text-[14px] font-semibold', mode === m && 'text-accent')}>{t}</span><span className="block text-[12px] text-muted">{d}</span></button>
+            ))}
           </div>
-          {mode === 'link' ? <PayLinkBox invoiceId={inv.id} amount={remain} /> : <>
+          {mode === 'link' ? <PayLinkBox invoiceId={inv.id} amount={remain} /> : mode === 'qr' ? <QrPayBox invoiceId={inv.id} amount={remain} onDone={onClose} /> : <>
             <Field label="어떻게 받았나요?" hint="수납 내역·엑셀에 결제 수단이 표시돼요">
               <div className="grid grid-cols-4 gap-2">{(Object.keys(METHOD) as PayMethod[]).map(m => <button key={m} onClick={() => setMethod(m)} className={cls('h-10 rounded-lg border text-[14px] font-medium transition-colors', method === m ? 'bg-accent text-accent-ink border-accent' : 'border-line hover:bg-sunken')}>{METHOD[m]}</button>)}</div>
             </Field>
@@ -209,13 +216,76 @@ function PayModal({ id, onClose }: { id: string | null; onClose: () => void }) {
               <Field label="받은 금액"><Input id="pay-amt" type="number" step={1000} value={amount} onChange={e => setAmount(Number(e.target.value))} className="num text-[16px] font-semibold" /></Field>
               <Field label="받은 날"><Input id="pay-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
             </div>
-            <Field label="메모" hint="선택 · 입금자명, 카드사 등"><Input id="pay-note" value={note} onChange={e => setNote(e.target.value)} placeholder={method === 'transfer' ? '예: 입금자 김OO' : method === 'card' ? '예: 신한카드 단말기' : ''} /></Field>
+            {method === 'card' && <div className="grid gap-3 rounded-lg bg-sunken/60 p-3">
+              <Field label="카드사" hint="선택 · 월말에 단말기 매출과 맞춰 볼 때 써요">
+                <div className="flex flex-wrap gap-1.5">{ISSUERS.map(x => <button key={x} onClick={() => setIssuer(issuer === x ? '' : x)} className={cls('h-8 px-2.5 rounded-md border text-[13px]', issuer === x ? 'bg-accent text-accent-ink border-accent' : 'border-line bg-surface hover:border-accent/50')}>{x}</button>)}</div>
+              </Field>
+              <Field label="승인번호" hint="선택 · 단말기 영수증의 8자리 숫자 (카드 번호는 넣지 마세요)"><Input id="pay-approval" inputMode="numeric" value={approval} onChange={e => setApproval(e.target.value.replace(/[^\d]/g, '').slice(0, 12))} placeholder="예: 30012345" className="num" /></Field>
+            </div>}
+            <Field label="메모" hint="선택 · 입금자명 등"><Input id="pay-note" value={note} onChange={e => setNote(e.target.value)} placeholder={method === 'transfer' ? '예: 입금자 김OO' : ''} /></Field>
             {amount > remain && <p className="text-[12px] text-warn">남은 금액보다 {won(amount - remain)} 많아요.</p>}
           </>}
         </>}
       </div>
     </Modal>
   )
+}
+
+/** 현장 QR 결제: 데스크 화면에 큰 QR → 학부모 휴대폰으로 결제 → 결제되면 자동으로 완료 화면 */
+function QrPayBox({ invoiceId, amount, onDone }: { invoiceId: string; amount: number; onDone: () => void }) {
+  const db = useStore(s => s)
+  const toast = useStore(s => s.toast)
+  const [busy, setBusy] = useState(false)
+  const [screen, setScreen] = useState<{ url: string } | null>(null)
+  const inv = db.invoices.find(i => i.id === invoiceId)!
+  const st = db.students.find(x => x.id === inv.studentId)!
+  if (!onlinePayReady(db.settings)) return (
+    <div className="p-3 rounded-lg border border-dashed border-line text-[13px]"><p className="font-medium">현장 QR 결제</p><p className="text-[12px] text-muted mt-0.5">{isCloud ? '설정 → 온라인 결제에서 토스페이먼츠 키를 넣으면 켜져요. 결제 링크와 같은 키를 써요.' : '서버에 연결한 LMS에서 쓸 수 있어요.'}</p></div>
+  )
+  const orderName = `${db.settings.academyName} ${fmtMonth(inv.month)} ${CATEGORY_LABEL[invoiceCategory(db, inv)]}`
+  const open = async () => {
+    setBusy(true)
+    try { const l = await createPayLink(inv.id, amount, orderName, st.name); setScreen({ url: l.url }) } catch (e) { toast({ title: 'QR을 만들지 못했어요', body: errText(e), tone: 'bad' }) } finally { setBusy(false) }
+  }
+  return (
+    <div className="p-4 rounded-lg border border-accent/30 bg-accent-soft/30 flex items-center gap-4">
+      <div className="flex-1 text-[13px] leading-relaxed"><p className="font-semibold text-[14px]">데스크 화면에 QR을 크게 띄워요</p><p className="text-muted">학부모님이 휴대폰 카메라로 찍어 카드·간편결제로 결제하면 수납이 <b>자동으로 기록</b>되고 화면이 완료로 바뀌어요.</p></div>
+      <Button variant="primary" disabled={busy || amount <= 0} onClick={open}>{busy ? '준비 중…' : `QR 띄우기 · ${won(amount)}`}</Button>
+      {screen && <QrScreen invoiceId={inv.id} url={screen.url} amount={amount} title={`${st.name} · ${fmtMonth(inv.month)} ${CATEGORY_LABEL[invoiceCategory(db, inv)]}`} test={isTestKey(db.settings.tossClientKey)} onClose={(paid) => { setScreen(null); if (paid) onDone() }} />}
+    </div>
+  )
+}
+
+export function QrScreen({ invoiceId, url, amount, title, test, onClose }: { invoiceId: string; url: string; amount: number; title: string; test: boolean; onClose: (paid: boolean) => void }) {
+  const academy = useStore(s => s.settings.academyName)
+  const pgPays = useStore(s => s.payments.filter(p => p.invoiceId === invoiceId && p.pg).length)
+  const [start] = useState(pgPays)
+  const [img, setImg] = useState('')
+  const paid = pgPays > start
+  useEffect(() => { void QRCode.toDataURL(url, { width: 560, margin: 1, errorCorrectionLevel: 'M' }).then(setImg) }, [url])
+  useEffect(() => { if (!paid) return; const t = setTimeout(() => onClose(true), 4000); return () => clearTimeout(t) }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(paid) }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: 'radial-gradient(1200px 700px at 50% 30%, #1f2a4a, #0b1020)' }}>
+      <button onClick={() => onClose(paid)} className="absolute top-6 right-6 h-11 px-5 rounded-full bg-white/10 text-white text-[15px] hover:bg-white/20">닫기</button>
+      <div className="text-center text-white">
+        <p className="text-[18px] text-white/60 tracking-wide">{academy}</p>
+        <p className="text-[26px] font-bold mt-1">{title}</p>
+        <p className="text-[44px] font-extrabold num mt-1">{won(amount)}</p>
+        {!paid ? <>
+          <div className="mx-auto mt-6 w-[380px] h-[380px] rounded-3xl bg-white p-5 shadow-2xl">{img && <img src={img} alt="결제 QR 코드" className="w-full h-full" />}</div>
+          <p className="text-[20px] font-semibold mt-6">휴대폰 카메라로 QR을 찍어 결제해 주세요</p>
+          <p className="text-[15px] text-white/60 mt-1.5">카드 · 카카오페이 · 토스페이 · 네이버페이 {test && <span className="ml-2 text-amber-300 font-semibold">테스트 결제</span>}</p>
+          <p className="text-[13px] text-white/40 mt-6 flex items-center justify-center gap-2"><span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />결제를 기다리는 중 · 결제되면 이 화면이 자동으로 바뀌어요</p>
+        </> : (
+          <div className="mt-10">
+            <div className="mx-auto w-28 h-28 rounded-full bg-emerald-500 flex items-center justify-center shadow-[0_0_80px_rgba(16,185,129,.6)]"><Check size={64} strokeWidth={3} /></div>
+            <p className="text-[34px] font-bold mt-6">결제가 완료됐어요</p>
+            <p className="text-[17px] text-white/70 mt-2">감사합니다! 수납이 자동으로 기록됐어요.</p>
+          </div>
+        )}
+      </div>
+    </div>, document.body)
 }
 
 /** 미납 학부모에게 결제 안내(링크) 한꺼번에 보내기 */
