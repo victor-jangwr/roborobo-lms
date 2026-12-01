@@ -5,6 +5,7 @@ import { useStore } from '../lib/store'
 import { award, checkCourse, finishLesson, getProgress, learnerOf, saveStep, setCurrent, type MyCourse } from './actions'
 import { REWARD, levelOf } from './content'
 import { preloadLessonImages } from './images'
+import { Inline, Rich, plain } from './RichText'
 import { runPython, runTests, type RunOut, type TestResult } from './python'
 import type { CodeStep, Lesson, ParsonsStep, PredictStep, QuizStep, RobotStep, RunStep, ScratchStep, SlideStep, Step, WrapStep } from './types'
 import { Bar, CodeEditor, CodeView, PetAvatar } from './widgets'
@@ -136,7 +137,7 @@ function Center({ children, w = 860 }: { children: ReactNode; w?: number }) { re
 function Kicker({ step }: { step: Step }) { return <div className="text-[12px] font-semibold tracking-[0.08em] mb-2" style={{ color: 'var(--ec-muted)' }}>{STAGE_LABEL[step.stage]} · {step.title.toUpperCase()}</div> }
 function Explain({ ok, children }: { ok: boolean; children: ReactNode }) {
   return <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-5 p-4 rounded-2xl text-[15px] leading-relaxed" style={{ background: ok ? 'color-mix(in srgb, var(--ec-good) 12%, transparent)' : 'color-mix(in srgb, var(--ec-bad) 10%, transparent)', border: `1px solid color-mix(in srgb, ${ok ? 'var(--ec-good)' : 'var(--ec-bad)'} 30%, transparent)` }}>
-    <b style={{ color: ok ? 'var(--ec-good)' : 'var(--ec-bad)' }}>{ok ? '정답이에요! ' : '아쉬워요. '}</b>{children}
+    <b style={{ color: ok ? 'var(--ec-good)' : 'var(--ec-bad)' }}>{ok ? '정답이에요! ' : '아쉬워요. '}</b>{typeof children === 'string' ? <Inline text={children} /> : children}
   </motion.div>
 }
 
@@ -170,9 +171,9 @@ function SlideView({ step, ctx, done, onDone }: SVProps & { step: SlideStep }) {
         <AnimatePresence mode="wait">
           <motion.div key={i} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3, ease }} className="flex-1">
             <div className="text-[13px] font-semibold ec-text-accent mb-3">{i + 1} / {step.cards.length}</div>
-            <h2 className="text-[34px] font-bold leading-tight mb-5">{c.head}</h2>
+            <h2 className="text-[34px] font-bold leading-tight mb-5"><Inline text={c.head} /></h2>
             {c.image && <CardPic key={c.image} src={c.image} alt={c.imageAlt || c.head} />}
-            <p className="text-[19px] leading-[1.8] mb-6 whitespace-pre-line" style={{ color: 'var(--ec-sub)' }}>{c.body}</p>
+            <Rich text={c.body} className="text-[21px] leading-[1.7] mb-6" />
             {c.code && <CodeView code={c.code} size={18} />}
           </motion.div>
         </AnimatePresence>
@@ -218,7 +219,7 @@ function QuizView({ step, ctx, done, onDone }: SVProps & { step: QuizStep }) {
     <Center>
       <Kicker step={step} />
       <div className="ec-panel p-9">
-        <h2 className="text-[26px] font-bold leading-snug">{step.question}</h2>
+        <h2 className="text-[26px] font-bold leading-snug"><Inline text={step.question} /></h2>
         {step.code && <div className="mt-5"><CodeView code={step.code} size={17} /></div>}
         <Options options={step.options} picked={picked} answer={step.answer} show={show} onPick={(i) => { if (show && picked === step.answer) return; setPicked(i); setShow(false) }} />
         {show && <Explain ok={picked === step.answer}>{picked === step.answer ? step.explain : '다른 답을 골라 다시 확인해 보세요.'}</Explain>}
@@ -243,7 +244,7 @@ function PredictView({ step, ctx, done, onDone }: SVProps & { step: PredictStep 
     <Center>
       <Kicker step={step} />
       <div className="ec-panel p-9">
-        <h2 className="text-[26px] font-bold leading-snug mb-5">{step.question}</h2>
+        <h2 className="text-[26px] font-bold leading-snug mb-5"><Inline text={step.question} /></h2>
         <CodeView code={step.code} size={18} />
         <Options options={step.options} picked={picked} answer={step.answer} show={show} onPick={(i) => { if (!show) setPicked(i) }} />
         {!show && (
@@ -288,10 +289,10 @@ function RunView({ step, ctx, done, onDone, codeSize }: SVProps & { step: RunSte
       <section className="ec-panel p-7 w-[36%] min-w-[340px] flex flex-col gap-4 overflow-auto ec-scroll">
         <Kicker step={step} />
         <h2 className="text-[24px] font-bold leading-snug">예측이 맞았는지 확인해요</h2>
-        <p className="text-[16px] leading-[1.75]" style={{ color: 'var(--ec-sub)' }}>{step.prompt}</p>
+        <Rich text={step.prompt} className="text-[17px] leading-[1.7]" />
         <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}>
           <div className="text-[12px] font-semibold ec-text-accent mb-1">해 보기</div>
-          <div className="text-[15px] leading-relaxed">{step.tryThis}</div>
+          <div className="text-[15px] leading-relaxed"><Inline text={step.tryThis} /></div>
         </div>
         <label className="block">
           <span className="text-[12px] font-semibold" style={{ color: 'var(--ec-muted)' }}>입력칸 (input()에 들어갈 값, 한 줄에 하나)</span>
@@ -355,7 +356,7 @@ function ParsonsView({ step, ctx, done, onDone }: SVProps & { step: ParsonsStep 
     <Center w={1040}>
       <Kicker step={step} />
       <div className="ec-panel p-9">
-        <h2 className="text-[24px] font-bold leading-snug">{step.goal}</h2>
+        <h2 className="text-[24px] font-bold leading-snug"><Inline text={step.goal} /></h2>
         <p className="text-[14px] mt-2" style={{ color: 'var(--ec-muted)' }}>왼쪽 조각을 누르면 오른쪽 코드에 차례로 들어가요. 오른쪽 줄을 누르면 다시 빠져요. 쓰지 않는 조각도 섞여 있어요.</p>
         <div className="grid grid-cols-2 gap-5 mt-6">
           <div className="p-4 rounded-2xl min-h-[220px] flex flex-col gap-2" style={{ background: 'color-mix(in srgb, var(--ec-ink) 4%, transparent)' }}>
@@ -400,7 +401,7 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
   }
   const openHint = () => { const h = Math.min(3, hints + 1); setHints(h); saveStep(ctx, step.id, { hints: h }) }
   const passed = results?.filter(r => r.pass).length ?? 0
-  const speak = () => { try { const u = new SpeechSynthesisUtterance(`${step.story} 목표. ${step.goal}`); u.lang = 'ko-KR'; speechSynthesis.cancel(); speechSynthesis.speak(u) } catch { /* 지원 안 함 */ } }
+  const speak = () => { try { const u = new SpeechSynthesisUtterance(`${plain(step.story)} 목표. ${plain(step.goal)}`); u.lang = 'ko-KR'; speechSynthesis.cancel(); speechSynthesis.speak(u) } catch { /* 지원 안 함 */ } }
   return (
     <div className="flex-1 flex gap-5 min-h-0">
       {showProblem && !focus && (
@@ -414,10 +415,10 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
           </div>
           <h1 className="text-[26px] font-bold leading-tight -mt-2">{step.title.replace(/^미션:\s*/, '')}</h1>
           {step.kind === 'bug' && step.bugs && <span className="ec-chip self-start" style={{ background: 'color-mix(in srgb, var(--ec-bad) 14%, transparent)', color: 'var(--ec-bad)' }}>버그 {step.bugs}개 숨어 있어요</span>}
-          <p className="text-[16px] leading-[1.75]" style={{ color: 'var(--ec-sub)' }}>{step.story}</p>
+          <Rich text={step.story} className="text-[16px] leading-[1.7]" />
           <div className="p-4 rounded-2xl" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--ec-a) 16%, transparent), color-mix(in srgb, var(--ec-b) 10%, transparent))', border: '1px solid var(--ec-line-2)' }}>
             <div className="text-[12px] font-semibold ec-text-accent mb-1.5">목표</div>
-            <div className="text-[17px] font-semibold leading-snug">{step.goal}</div>
+            <Rich text={step.goal} className="text-[17px] font-semibold leading-snug" />
           </div>
           {step.examples.map((ex, i) => (
             <div key={i} className="grid grid-cols-2 gap-3">
@@ -427,12 +428,12 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
           ))}
           <div>
             <div className="text-[12px] font-semibold mb-2" style={{ color: 'var(--ec-muted)' }}>조건</div>
-            {step.conditions.map(c => <div key={c} className="flex items-center gap-2.5 text-[15px] mb-1.5"><span className={done ? 'ec-grad' : ''} style={{ width: 20, height: 20, borderRadius: 6, border: done ? 0 : '1.5px solid var(--ec-line-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ec-on-accent)' }}>{done && <Check size={13} />}</span>{c}</div>)}
+            {step.conditions.map(c => <div key={c} className="flex items-center gap-2.5 text-[15px] mb-1.5"><span className={done ? 'ec-grad' : ''} style={{ width: 20, height: 20, borderRadius: 6, border: done ? 0 : '1.5px solid var(--ec-line-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ec-on-accent)' }}>{done && <Check size={13} />}</span><Inline text={c} /></div>)}
           </div>
           <div className="mt-auto flex flex-col gap-2">
             <div className="text-[12px] font-semibold" style={{ color: 'var(--ec-muted)' }}>힌트 (정답 코드는 알려주지 않아요)</div>
             {step.hints.map((h, i) => i < hints
-              ? <motion.div key={i} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="p-3 rounded-xl text-[14px] leading-relaxed whitespace-pre-wrap" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><b className="ec-text-accent">힌트 {i + 1}</b> · {h}</motion.div>
+              ? <motion.div key={i} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="p-3 rounded-xl text-[14px] leading-relaxed whitespace-pre-wrap" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><b className="ec-text-accent">힌트 {i + 1}</b> · <Inline text={h} /></motion.div>
               : <button key={i} disabled={i > hints} onClick={openHint} className="h-11 px-4 rounded-xl text-[14px] flex items-center justify-between" style={{ border: `1px ${i === hints ? 'solid' : 'dashed'} var(--ec-line)`, color: i === hints ? 'var(--ec-ink)' : 'var(--ec-faint)' }}>
                   <span className="flex items-center gap-2"><Lightbulb size={15} /> 힌트 {i + 1} · {['어떤 방향으로 생각할까?', '필요한 문법', '비슷한 예시'][i]}</span>
                   <span className={i === hints ? 'ec-text-accent' : ''}>{i === hints ? '열기' : `힌트 ${i} 다음`}</span>
@@ -441,7 +442,7 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
         </section>
       )}
       <section className="flex-1 min-w-0 flex flex-col gap-4" aria-label="코드 작업 공간">
-        {(!showProblem || focus) && <div className="ec-panel-2 px-5 py-3 flex items-center justify-between"><span className="text-[15px]"><b className="ec-text-accent mr-2">목표</b>{step.goal}</span>{!focus && <button className="text-[13px] ec-text-accent" onClick={() => setShowProblem(true)}>문제 펼치기</button>}</div>}
+        {(!showProblem || focus) && <div className="ec-panel-2 px-5 py-3 flex items-center justify-between"><span className="text-[15px]"><b className="ec-text-accent mr-2">목표</b><Inline text={plain(step.goal).split('\n')[0]} /></span>{!focus && <button className="text-[13px] ec-text-accent" onClick={() => setShowProblem(true)}>문제 펼치기</button>}</div>}
         <EditorCard code={code} setCode={setCode} onRun={run} size={codeSize} setSize={setCodeSize} focus={focus} setFocus={setFocus} onReset={() => setCode(step.starter)} onPaste={() => saveStep(ctx, step.id, { pasted: true })} />
         <div className="h-[210px] shrink-0 flex gap-4">
           <div className="flex-1 min-w-0 ec-panel-2 flex flex-col overflow-hidden">
@@ -500,7 +501,7 @@ function WrapView({ step, ctx, done, onDone, onCert, lessonCourse }: SVProps & {
       <div className="ec-panel p-10">
         <h2 className="text-[30px] font-bold mb-6">오늘 배운 것</h2>
         <div className="flex flex-col gap-3">
-          {step.points.map((p, i) => <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.08, ease }} className="flex gap-4 p-4 rounded-2xl" style={{ background: 'color-mix(in srgb, var(--ec-ink) 4%, transparent)' }}><span className="ec-grad w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-[13px] font-bold" style={{ color: 'var(--ec-on-accent)' }}>{i + 1}</span><span className="text-[17px] leading-relaxed">{p}</span></motion.div>)}
+          {step.points.map((p, i) => <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.08, ease }} className="flex gap-4 p-4 rounded-2xl" style={{ background: 'color-mix(in srgb, var(--ec-ink) 4%, transparent)' }}><span className="ec-grad w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-[13px] font-bold" style={{ color: 'var(--ec-on-accent)' }}>{i + 1}</span><span className="text-[17px] leading-relaxed"><Inline text={p} /></span></motion.div>)}
         </div>
         <div className="mt-8">
           <div className="text-[15px] font-semibold mb-3">오늘 수업은 어땠어요?</div>
@@ -531,8 +532,8 @@ function ScratchView({ step, ctx, done, onDone }: SVProps & { step: ScratchStep 
       <section className="ec-panel p-7 w-[30%] min-w-[320px] flex flex-col gap-4 overflow-auto ec-scroll [&>*]:shrink-0">
         <Kicker step={step} />
         <h1 className="text-[24px] font-bold leading-tight -mt-2">{step.title}</h1>
-        <p className="text-[16px] leading-[1.75]" style={{ color: 'var(--ec-sub)' }}>{step.story}</p>
-        <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><div className="text-[12px] font-semibold ec-text-accent mb-1">목표</div><div className="text-[16px] font-semibold">{step.goal}</div></div>
+        <Rich text={step.story} className="text-[16px] leading-[1.7]" />
+        <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><div className="text-[12px] font-semibold ec-text-accent mb-1">목표</div><Rich text={step.goal} className="text-[16px] font-semibold" /></div>
         <div>
           <div className="text-[12px] font-semibold mb-2" style={{ color: 'var(--ec-muted)' }}>스스로 확인해요</div>
           {step.checklist.map((c, i) => <button key={i} onClick={() => toggle(i)} className="w-full flex items-center gap-2.5 text-left text-[15px] mb-2"><span className={checks.includes(i) ? 'ec-grad' : ''} style={{ width: 22, height: 22, borderRadius: 6, border: checks.includes(i) ? 0 : '1.5px solid var(--ec-line-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ec-on-accent)', flexShrink: 0 }}>{checks.includes(i) && <Check size={14} />}</span>{c}</button>)}
@@ -582,7 +583,7 @@ function RobotView({ step, ctx, done, onDone }: SVProps & { step: RobotStep }) {
       <section className={`ec-panel p-7 flex flex-col gap-4 overflow-auto ec-scroll [&>*]:shrink-0 ${step.embedUrl ? 'w-[34%] min-w-[340px]' : 'flex-1 max-w-[900px] mx-auto'}`}>
         <Kicker step={step} />
         <h1 className="text-[24px] font-bold leading-tight -mt-2">{step.title}</h1>
-        <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><div className="text-[12px] font-semibold ec-text-accent mb-1">목표</div><div className="text-[16px] font-semibold">{step.goal}</div></div>
+        <div className="p-4 rounded-2xl" style={{ background: 'var(--ec-goal)', border: '1px solid var(--ec-line-2)' }}><div className="text-[12px] font-semibold ec-text-accent mb-1">목표</div><Rich text={step.goal} className="text-[16px] font-semibold" /></div>
         <div className="flex flex-col gap-2">
           {step.parts.map((pt, i) => (
             <button key={i} onClick={() => toggle(i)} className="flex items-start gap-3 p-4 rounded-2xl text-left" style={{ border: `1px solid ${checks.includes(i) ? 'var(--ec-line-2)' : 'var(--ec-line)'}`, background: checks.includes(i) ? 'var(--ec-goal)' : 'transparent' }}>
