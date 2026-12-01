@@ -387,7 +387,10 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
   const [showProblem, setShowProblem] = useState(true)
   const [attempts, setAttempts] = useState(saved?.attempts ?? 0)
   useEffect(() => { const t = setTimeout(() => saveStep(ctx, step.id, { code }), 800); return () => clearTimeout(t) }, [code]) // eslint-disable-line react-hooks/exhaustive-deps
-  const run = async () => { setRunning(true); setTab('run'); setOut(await runPython(code, step.examples[0]?.input ?? '')); setRunning(false) }
+  // 실행 버튼: 예시 입력(없으면 첫 공개 테스트 입력)을 넣어 두고, 학생이 실행 결과 탭에서 바꿀 수 있어요
+  const [stdin, setStdin] = useState(() => step.examples[0]?.input ?? step.tests.find(t => !t.hidden)?.input ?? '')
+  const needsInput = /\binput\s*\(/.test(code)
+  const run = async () => { setRunning(true); setTab('run'); setOut(await runPython(code, stdin)); setRunning(false) }
   const submit = async () => {
     setRunning(true); setTab('tests')
     const res = await runTests(code, step.tests); setResults(res); setRunning(false)
@@ -451,7 +454,11 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
               {results && tab === 'tests' && <span className="ml-auto ec-chip" style={{ background: passed === results.length ? 'color-mix(in srgb, var(--ec-good) 14%, transparent)' : 'color-mix(in srgb, var(--ec-bad) 12%, transparent)', color: passed === results.length ? 'var(--ec-good)' : 'var(--ec-bad)' }}>{passed} / {results.length} 통과</span>}
             </div>
             <div className="flex-1 overflow-auto ec-scroll px-5 py-3">
-              {tab === 'run' ? <Output out={out} running={running} /> : running ? <span style={{ color: 'var(--ec-muted)' }}>채점 중…</span> : !results ? <span className="text-[14px]" style={{ color: 'var(--ec-faint)' }}>제출하면 테스트 {step.tests.length}개로 채점해요 (숨은 테스트 {step.tests.filter(t => t.hidden).length}개 포함)</span> : (
+              {tab === 'run' ? <>
+                {needsInput && <label className="flex items-start gap-3 mb-3 text-[13px]"><span className="pt-2 shrink-0 font-semibold" style={{ color: 'var(--ec-muted)' }}>입력값</span>
+                  <textarea value={stdin} onChange={e => setStdin(e.target.value)} rows={Math.min(3, Math.max(1, stdin.split('\n').length))} placeholder="한 줄에 하나씩 넣어요" className="ec-input ec-mono flex-1 py-2 text-[14px]" style={{ height: 'auto' }} /></label>}
+                <Output out={out} running={running} />
+              </> : running ? <span style={{ color: 'var(--ec-muted)' }}>채점 중…</span> : !results ? <span className="text-[14px]" style={{ color: 'var(--ec-faint)' }}>제출하면 테스트 {step.tests.length}개로 채점해요 (숨은 테스트 {step.tests.filter(t => t.hidden).length}개 포함)</span> : (
                 <div className="flex flex-col gap-2.5">
                   {results.map((r, i) => (
                     <div key={i} className="text-[14px]">
