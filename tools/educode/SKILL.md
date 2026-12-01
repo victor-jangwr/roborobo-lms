@@ -36,6 +36,12 @@ description: 수업 자료(PPT·Canva·PDF·메모)나 주제로 EduCode용 PRIM
 | 도전 (PRIMM 만들기) | `make` | mission (스크래치는 scratch, 로봇은 robot) | 배운 걸로 스스로 만들기, 자동 채점 |
 | 마무리 | `wrap` | wrap | 배운 것 2~3줄 + 자기평가 |
 
+**⭐ 보너스 문제 (파이썬·C는 매 주차 필수 5개)**
+- 잘하는 학생용 **기초 수준** 추가 문제 5개를 정리(wrap) **뒤에** 붙여요. 단계마다 `"bonus": true`를 넣어요.
+- 그 주차까지 배운 문법만 쓰고, 본 미션보다 쉽거나 비슷하게. 한 문제 = 한 가지 개념, 짧은 생활 상황(용돈·간식·게임·동물).
+- 파이썬은 `mission` 5개(테스트 3~4개, 마지막 1개 hidden, 힌트 3개), C는 `predict`·`quiz`·`parsons`로 5개.
+- 차시 완료·수료·협동 게이지에는 들어가지 않아요. 학생이 정리를 끝내면 '⭐ 보너스 도전' 버튼으로 자유롭게 풀어요.
+
 **과목별 기본 구성**
 - 파이썬(한 주차 9~11개): (warmup slide) → slide → quiz → predict → run → bug → parsons → modify → mission → wrap
 - C: slide → quiz → predict → quiz → parsons → wrap (C는 학생 화면에서 실행·채점을 안 해요)
@@ -94,7 +100,8 @@ description: 수업 자료(PPT·Canva·PDF·메모)나 주제로 EduCode용 PRIM
     { "kind": "mission", "title": "…", "story": "…", "goal": "…", "starter": "", "solution": "…", "conditions": ["…"], "examples": [ { "input": "95" } ], "tests": [ { "input": "95" }, { "input": "75" }, { "input": "40" }, { "input": "90", "hidden": true } ], "hints": ["…","…","…"] },
     { "kind": "scratch", "title": "…", "story": "…", "goal": "…", "checklist": ["…", "파일 이름을 '내이름_4주차'로 저장했어요"] },
     { "kind": "robot", "title": "…", "goal": "…", "ppt": "(선택) 조립 설명 링크", "parts": [ { "title": "본체 판 준비", "body": "…" } ] },
-    { "kind": "wrap", "title": "오늘 배운 것", "points": ["…", "…"] }
+    { "kind": "wrap", "title": "오늘 배운 것", "points": ["…", "…"] },
+    { "kind": "mission", "bonus": true, "title": "⭐ 앵무새 따라쟁이", "story": "…", "goal": "…", "solution": "…", "tests": [ { "input": "…" }, { "input": "…", "hidden": true } ], "hints": ["…","…","…"] }
   ] } ] }
 ```
 - `stage`를 생략하면 kind에 맞는 기본 단계로 들어가요 (slide·quiz=concept, predict, run, bug·parsons=investigate, modify, mission·scratch·robot=make, wrap).

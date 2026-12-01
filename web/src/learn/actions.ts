@@ -89,7 +89,7 @@ export function checkCourse(studentId: string, course: Course): { cert?: Learner
   if (l.certs.some(c => c.courseId === course.id)) return {}
   const allDone = course.lessons.every(ls => getProgress(s, studentId, ls.id)?.doneAt)
   if (!allDone) return {}
-  const missions = course.lessons.flatMap(ls => ls.steps.filter(st => st.kind === 'mission' || st.kind === 'modify' || st.kind === 'bug').map(st => getProgress(s, studentId, ls.id)?.steps[st.id]?.correct))
+  const missions = course.lessons.flatMap(ls => ls.steps.filter(st => !st.bonus && (st.kind === 'mission' || st.kind === 'modify' || st.kind === 'bug')).map(st => getProgress(s, studentId, ls.id)?.steps[st.id]?.correct))
   const rate = missions.length ? missions.filter(Boolean).length / missions.length : 1
   if (rate < course.passRate) return {}
   const no = `EC-${today().replace(/-/g, '')}-${studentId.slice(-4).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`
@@ -138,7 +138,7 @@ export function coopGauge(s: S, cc: ClassCourse) {
   if (!course) return { done: 0, total: 0, pct: 0 }
   const studs = s.enrollments.filter(e => e.classId === cc.classId && (!e.end || e.end >= s.clock.date)).map(e => e.studentId)
   const lessons = course.lessons.filter(l => lessonOpen(cc, s.classes.find(k => k.id === cc.classId), course, l.id, s.clock.date))
-  const steps = lessons.flatMap(l => l.steps.filter(st => st.kind === 'mission' || st.kind === 'modify' || st.kind === 'bug').map(st => [l.id, st.id] as const))
+  const steps = lessons.flatMap(l => l.steps.filter(st => !st.bonus && (st.kind === 'mission' || st.kind === 'modify' || st.kind === 'bug')).map(st => [l.id, st.id] as const))
   const total = studs.length * steps.length
   let done = 0
   for (const sid of studs) for (const [lid, stid] of steps) if (getProgress(s, sid, lid)?.steps[stid]?.correct) done++

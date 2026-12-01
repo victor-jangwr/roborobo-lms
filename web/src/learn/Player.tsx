@@ -41,7 +41,11 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
     if (g) setGain(g)
     setCurrent(studentId, lesson.id, idx + 1)
   }
-  const canGo = (i: number) => i <= Math.min(maxOpen, Math.max(current, prog?.steps[step.id]?.done ? idx + 1 : current))
+  // 보너스: 차시를 끝낸(정리까지 한) 학생은 보너스 문제를 순서 상관없이 자유롭게 열어요
+  const lessonDone = !!prog?.doneAt
+  const coreCount = lesson.steps.filter(st => !st.bonus).length
+  const bonusSteps = lesson.steps.filter(st => st.bonus)
+  const canGo = (i: number) => (!!lesson.steps[i]?.bonus && lessonDone) || i <= Math.min(maxOpen, Math.max(current, prog?.steps[step.id]?.done ? idx + 1 : current))
   const next = () => { if (idx + 1 < lesson.steps.length && canGo(idx + 1)) setIdx(idx + 1) }
   const nextLocked = idx + 1 < lesson.steps.length && !canGo(idx + 1)
   const waitingTeacher = !!live && idx + 1 < lesson.steps.length && idx + 1 > live.openStep && rec?.done
@@ -63,11 +67,13 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
               return (
                 <button key={st.id} disabled={!open} onClick={() => setIdx(i)} title={`${STAGE_LABEL[st.stage]} · ${st.title}`} aria-label={`${i + 1}. ${st.title}`}
                   className="relative flex items-center justify-center" style={{ height: 22 }}>
-                  <span className={now ? 'ec-grad' : ''} style={{ display: 'block', width: now ? 54 : 30, height: 6, borderRadius: 99, transition: 'all .3s', background: now ? undefined : done ? 'color-mix(in srgb, var(--ec-a) 55%, transparent)' : open ? 'color-mix(in srgb, var(--ec-ink) 22%, transparent)' : 'color-mix(in srgb, var(--ec-ink) 9%, transparent)', boxShadow: now ? '0 0 14px color-mix(in srgb, var(--ec-b) 60%, transparent)' : undefined }} />
+                  {st.bonus && !now ? <span style={{ fontSize: 13, lineHeight: 1, opacity: open ? 1 : 0.35, filter: prog?.steps[st.id]?.correct ? undefined : 'grayscale(1)' }}>⭐</span> : <span className={now ? 'ec-grad' : ''} style={{ display: 'block', width: now ? 54 : 30, height: 6, borderRadius: 99, transition: 'all .3s', background: now ? undefined : done ? 'color-mix(in srgb, var(--ec-a) 55%, transparent)' : open ? 'color-mix(in srgb, var(--ec-ink) 22%, transparent)' : 'color-mix(in srgb, var(--ec-ink) 9%, transparent)', boxShadow: now ? '0 0 14px color-mix(in srgb, var(--ec-b) 60%, transparent)' : undefined }} />}
                 </button>
               )
             })}
-            <span className="ml-3 text-[13px] whitespace-nowrap" style={{ color: 'var(--ec-sub)' }}>스텝 <b className="ec-text-accent">{idx + 1}</b> / {lesson.steps.length} · {STAGE_LABEL[step.stage]}</span>
+            <span className="ml-3 text-[13px] whitespace-nowrap" style={{ color: 'var(--ec-sub)' }}>{step.bonus
+              ? <>⭐ 보너스 <b className="ec-text-accent">{bonusSteps.indexOf(step) + 1}</b> / {bonusSteps.length} · <b>{bonusSteps.filter(b => prog?.steps[b.id]?.correct).length}</b>개 해결</>
+              : <>스텝 <b className="ec-text-accent">{Math.min(idx + 1, coreCount)}</b> / {coreCount} · {STAGE_LABEL[step.stage]}</>}</span>
             {live && <span className="ec-chip ml-2" style={{ background: 'color-mix(in srgb, var(--ec-b) 18%, transparent)', color: 'var(--ec-b)' }}>● 라이브 수업</span>}
           </nav>
           <div className="flex items-center gap-4">
@@ -92,9 +98,19 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
       <footer className="h-[72px] shrink-0 flex items-center gap-3 px-6 border-t" style={{ borderColor: 'var(--ec-line)', background: 'color-mix(in srgb, var(--ec-bg) 55%, transparent)', backdropFilter: 'blur(14px)' }}>
         <button className="ec-btn ec-btn-ghost" disabled={idx === 0} onClick={() => setIdx(idx - 1)}><ArrowLeft size={16} /> 이전 스텝</button>
         <div className="flex-1 flex items-center justify-center text-[13px]" style={{ color: 'var(--ec-muted)' }}>
-          {waitingTeacher ? <span className="flex items-center gap-2"><Lock size={14} /> 선생님이 다음 스텝을 열어 주실 때까지 기다려요</span> : !rec?.done ? '이 스텝을 끝내면 다음 스텝이 열려요' : ''}
+          {step.bonus ? '보너스 문제는 선택이에요. 풀수록 경험치와 코인이 쌓여요!'
+            : step.kind === 'wrap' && rec?.done && bonusSteps.length ? <span className="ec-text-accent font-semibold">⭐ 더 하고 싶다면 보너스 문제 {bonusSteps.length}개에 도전해 보세요 (선택)</span>
+            : waitingTeacher ? <span className="flex items-center gap-2"><Lock size={14} /> 선생님이 다음 스텝을 열어 주실 때까지 기다려요</span> : !rec?.done ? '이 스텝을 끝내면 다음 스텝이 열려요' : ''}
         </div>
-        {idx + 1 < lesson.steps.length ? <button className="ec-btn ec-btn-primary" disabled={nextLocked || !rec?.done} onClick={next}>다음 스텝 <ChevronRight size={18} /></button> : rec?.done && <button className="ec-btn ec-btn-primary" onClick={onExit}>수업 목록으로 <ChevronRight size={18} /></button>}
+        {step.kind === 'wrap' && rec?.done && bonusSteps.length ? <span className="flex gap-2">
+            <button className="ec-btn ec-btn-ghost" onClick={onExit}>수업 목록으로</button>
+            <button className="ec-btn ec-btn-primary" onClick={() => setIdx(lesson.steps.indexOf(bonusSteps[0]))}>⭐ 보너스 도전 <ChevronRight size={18} /></button>
+          </span>
+          : step.bonus ? <span className="flex gap-2">
+            <button className="ec-btn ec-btn-ghost" onClick={onExit}>그만하기</button>
+            {idx + 1 < lesson.steps.length && <button className="ec-btn ec-btn-primary" onClick={() => setIdx(idx + 1)}>다음 보너스 <ChevronRight size={18} /></button>}
+          </span>
+          : idx + 1 < lesson.steps.length ? <button className="ec-btn ec-btn-primary" disabled={nextLocked || !rec?.done} onClick={next}>다음 스텝 <ChevronRight size={18} /></button> : rec?.done && <button className="ec-btn ec-btn-primary" onClick={onExit}>수업 목록으로 <ChevronRight size={18} /></button>}
       </footer>
 
       <AnimatePresence>
@@ -134,7 +150,7 @@ function StepView(p: SVProps) {
 
 const key = (ctx: Ctx, id: string) => `${ctx.lessonId}:${id}`
 function Center({ children, w = 860 }: { children: ReactNode; w?: number }) { return <div className="flex-1 flex items-start justify-center overflow-auto ec-scroll py-4"><div className="w-full" style={{ maxWidth: w }}>{children}</div></div> }
-function Kicker({ step }: { step: Step }) { return <div className="text-[12px] font-semibold tracking-[0.08em] mb-2" style={{ color: 'var(--ec-muted)' }}>{STAGE_LABEL[step.stage]} · {step.title.toUpperCase()}</div> }
+function Kicker({ step }: { step: Step }) { return <div className="text-[12px] font-semibold tracking-[0.08em] mb-2" style={{ color: step.bonus ? 'var(--ec-b)' : 'var(--ec-muted)' }}>{step.bonus ? '⭐ 보너스' : STAGE_LABEL[step.stage]} · {step.title.toUpperCase()}</div> }
 function Explain({ ok, children }: { ok: boolean; children: ReactNode }) {
   return <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-5 p-4 rounded-2xl text-[15px] leading-relaxed" style={{ background: ok ? 'color-mix(in srgb, var(--ec-good) 12%, transparent)' : 'color-mix(in srgb, var(--ec-bad) 10%, transparent)', border: `1px solid color-mix(in srgb, ${ok ? 'var(--ec-good)' : 'var(--ec-bad)'} 30%, transparent)` }}>
     <b style={{ color: ok ? 'var(--ec-good)' : 'var(--ec-bad)' }}>{ok ? '정답이에요! ' : '아쉬워요. '}</b>{typeof children === 'string' ? <Inline text={children} /> : children}

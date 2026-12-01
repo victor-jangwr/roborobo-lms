@@ -10,6 +10,9 @@ import { adoptPet, buy, coopGauge, getProgress, learnerOf, myCourses, setTheme, 
 import { PETS, SHOP, levelOf, stageOf } from './content'
 import Player from './Player'
 import type { Lesson } from './types'
+
+/** 보너스 문제를 뺀 기본 스텝 수 */
+const coreLen = (l: { steps: { bonus?: boolean }[] }) => Math.max(1, l.steps.filter(st => !st.bonus).length)
 import { Bar, PetAvatar } from './widgets'
 
 const ease = [0.22, 1, 0.36, 1] as const
@@ -140,7 +143,7 @@ function Home({ studentId, onOpen, onLogout, onCert }: { studentId: string; onOp
               <p className="text-[16px] mt-2" style={{ color: 'var(--ec-sub)' }}>{cont.l.summary}</p>
               <div className="flex items-center gap-4 mt-6">
                 <button className="ec-btn ec-btn-primary h-[52px] px-8 text-[16px]" onClick={() => onOpen(cont.mc, cont.l)}><Play size={18} /> {contProg ? '이어하기' : '수업 시작하기'}</button>
-                <div className="w-[220px]"><div className="text-[12px] mb-1.5" style={{ color: 'var(--ec-muted)' }}>진행 {Math.min(contProg?.current ?? 0, cont.l.steps.length)} / {cont.l.steps.length} 스텝</div><Bar pct={(contProg?.current ?? 0) / cont.l.steps.length} /></div>
+                <div className="w-[220px]"><div className="text-[12px] mb-1.5" style={{ color: 'var(--ec-muted)' }}>진행 {Math.min(contProg?.current ?? 0, coreLen(cont.l))} / {coreLen(cont.l)} 스텝</div><Bar pct={Math.min(1, (contProg?.current ?? 0) / coreLen(cont.l))} /></div>
                 {cont.mc.cc.live?.lessonId === cont.l.id && <span className="ec-chip" style={{ background: 'color-mix(in srgb, var(--ec-b) 18%, transparent)', color: 'var(--ec-b)' }}>● 지금 라이브 수업 중</span>}
               </div>
             </> : <>
@@ -175,7 +178,7 @@ function Home({ studentId, onOpen, onLogout, onCert }: { studentId: string; onOp
                       <button key={l.id} disabled={!isOpen} onClick={() => onOpen(mc, l)} className="flex items-center gap-4 p-4 rounded-2xl text-left transition-all disabled:opacity-60" style={{ border: '1px solid var(--ec-line)' }}>
                         <span className={p?.doneAt ? 'ec-grad' : ''} style={{ width: 40, height: 40, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', background: p?.doneAt ? undefined : 'color-mix(in srgb, var(--ec-ink) 6%, transparent)', color: p?.doneAt ? 'var(--ec-on-accent)' : 'var(--ec-sub)', fontWeight: 700 }}>{p?.doneAt ? <Check size={18} /> : isOpen ? l.week : <Lock size={16} />}</span>
                         <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">{l.week}주차 · {l.title}</span><span className="block text-[13px] mt-0.5" style={{ color: 'var(--ec-muted)' }}>{isOpen ? l.summary : mc.openOn(l.id) ? `${fmtDay(mc.openOn(l.id)!)}에 열려요` : '선생님과 수업한 뒤에 열려요'}</span></span>
-                        {isOpen && <span className="text-[13px]" style={{ color: 'var(--ec-muted)' }}>{p?.doneAt ? '완주' : p ? `${Math.min(p.current, l.steps.length)}/${l.steps.length}` : '시작 전'}</span>}
+                        {isOpen && <span className="text-[13px]" style={{ color: 'var(--ec-muted)' }}>{p?.doneAt ? '완주' : p ? `${Math.min(p.current, coreLen(l))}/${coreLen(l)}` : '시작 전'}</span>}
                         {isOpen && <ChevronRight size={18} style={{ color: 'var(--ec-faint)' }} />}
                       </button>
                     )

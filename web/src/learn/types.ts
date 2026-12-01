@@ -5,7 +5,8 @@ export type Subject = 'python' | 'c' | 'scratch' | 'robot'
 
 export interface TestCase { input: string; output: string; hidden?: boolean }
 
-interface StepBase { id: ID; title: string; stage: 'warmup' | 'concept' | 'predict' | 'run' | 'investigate' | 'modify' | 'make' | 'wrap' }
+/** bonus: 잘하는 학생용 추가 문제 — 정리(wrap) 뒤에 두고, 차시 완료·수료·협동 게이지에는 넣지 않아요 */
+interface StepBase { id: ID; title: string; stage: 'warmup' | 'concept' | 'predict' | 'run' | 'investigate' | 'modify' | 'make' | 'wrap'; bonus?: boolean }
 
 /** 오늘의 이야기: 구글 슬라이드 임베드 주소가 있으면 그것을, 없으면 카드 슬라이드를 보여줌 */
 /** 설명 카드: image 는 그림 주소(https://…) 또는 파일째 넣은 그림(data:image/…) */
