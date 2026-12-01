@@ -429,10 +429,10 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
               <div className="ec-panel-2 p-3"><div className="text-[12px] mb-1.5" style={{ color: 'var(--ec-muted)' }}>출력 예시</div><div className="ec-mono text-[15px] whitespace-pre" style={{ color: 'var(--tk-s)' }}>{ex.output}</div></div>
             </div>
           ))}
-          <div>
+          {step.conditions.length > 0 && <div>
             <div className="text-[12px] font-semibold mb-2" style={{ color: 'var(--ec-muted)' }}>조건</div>
             {step.conditions.map(c => <div key={c} className="flex items-center gap-2.5 text-[15px] mb-1.5"><span className={done ? 'ec-grad' : ''} style={{ width: 20, height: 20, borderRadius: 6, border: done ? 0 : '1.5px solid var(--ec-line-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ec-on-accent)' }}>{done && <Check size={13} />}</span><Inline text={c} /></div>)}
-          </div>
+          </div>}
           <div className="mt-auto flex flex-col gap-2">
             <div className="text-[12px] font-semibold" style={{ color: 'var(--ec-muted)' }}>힌트 (정답 코드는 알려주지 않아요)</div>
             {step.hints.map((h, i) => i < hints
