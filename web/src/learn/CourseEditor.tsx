@@ -311,7 +311,7 @@ function WeekEditor({ lesson, subject, onSave, onPreview, onDelete }: { lesson: 
                 <div className="flex items-center gap-3 px-3.5 py-3 cursor-pointer" onClick={() => setOpen(isOpen ? null : st.id)}>
                   <span className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style={{ background: k.tone }}>{k.icon}</span>
                   <span className="flex-1 min-w-0">
-                    <span className="text-[11.5px] font-semibold" style={{ color: k.tone }}>{k.label}</span>
+                    <span className="text-[11.5px] font-semibold" style={{ color: k.tone }}>{st.bonus ? '⭐ 보너스 · ' : ''}{k.label}</span>
                     <span className="block text-[14.5px] font-semibold truncate">{st.title || <span className="text-faint font-normal">제목을 정해 주세요</span>}</span>
                   </span>
                   {miss.length ? <span className="text-[12px] text-amber-600 flex items-center gap-1 shrink-0"><AlertCircle size={13} />{miss.join(', ')} 채우기</span> : <span className="text-[12px] text-emerald-600 flex items-center gap-1 shrink-0"><CheckCircle2 size={13} />완성</span>}
@@ -619,6 +619,7 @@ function CodeForm({ st, set, subject }: { st: CodeStep; set: (p: Partial<Step>) 
       <Field label="이야기 (상황 설명)"><Area value={st.story} rows={3} onChange={v => set({ story: v })} /></Field>
       <Field label="목표 (한 문장)"><Area value={st.goal} rows={3} onChange={v => set({ goal: v })} /></Field>
     </div>
+    <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none"><input type="checkbox" checked={!!st.bonus} onChange={e => set({ bonus: e.target.checked || undefined })} />⭐ 보너스 문제 (잘하는 학생용 · 정리 뒤에 두면 차시 완료·수료에 들어가지 않아요)</label>
     <Field label={st.kind === 'bug' ? '틀린 코드 (학생이 고칠 코드)' : '시작 코드 (비워 두면 빈 칸에서 시작)'}><Area value={st.starter} rows={6} code onChange={v => set({ starter: v })} /></Field>
     <Lines label="조건 (꼭 지켜야 할 것)" items={st.conditions} onChange={v => set({ conditions: v })} placeholder="예: input()을 2번 사용해요" />
     <Field label="입출력 예시 (문제에 보여요)">

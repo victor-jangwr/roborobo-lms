@@ -77,6 +77,9 @@ def build_step(st: dict, subject: str, where: str, keys: list):
     stage = st.get('stage') or DEFAULT_STAGE[k]
     if stage not in STAGES: errors.append(f'{where}: stage "{stage}" 는 쓸 수 없어요'); stage = DEFAULT_STAGE[k]
     out = {'id': rid('st'), 'kind': k, 'stage': stage, 'title': (st.get('title') or '').strip()}
+    if st.get('bonus'):
+        if k not in ('bug', 'modify', 'mission', 'quiz', 'predict', 'parsons'): errors.append(f'{where}: 보너스는 문제 활동(mission·bug·modify·quiz·predict·parsons)만 돼요')
+        out['bonus'] = True
     if not out['title']: errors.append(f'{where}: title 이 비었어요')
     py = subject == 'python'
     if k == 'slide':
@@ -188,7 +191,13 @@ def main():
             s = build_step(st, subject, f"{where0} {i}번 활동({st.get('kind')} '{st.get('title', '')}')", keys)
             if s: steps.append(s)
         if not any(s['kind'] == 'wrap' for s in steps): warns.append(f'{where0}: 정리(wrap) 활동이 없어요')
-        if steps and steps[-1]['kind'] != 'wrap': warns.append(f'{where0}: 정리(wrap)는 맨 끝에 두는 게 좋아요')
+        core = [s for s in steps if not s.get('bonus')]
+        if core and core[-1]['kind'] != 'wrap': warns.append(f'{where0}: 정리(wrap)는 기본 활동 맨 끝에 두는 게 좋아요')
+        wi = max((i for i, s in enumerate(steps) if s['kind'] == 'wrap'), default=-1)
+        if any(s.get('bonus') and i < wi for i, s in enumerate(steps)): errors.append(f'{where0}: 보너스 문제는 정리(wrap) 뒤에 두어야 해요')
+        if any(not s.get('bonus') and i > wi >= 0 for i, s in enumerate(steps)): errors.append(f'{where0}: 정리(wrap) 뒤에는 보너스 문제만 둘 수 있어요')
+        nb = sum(1 for s in steps if s.get('bonus'))
+        if subject in ('python', 'c') and nb < 5: warns.append(f'{where0}: 보너스 문제가 {nb}개예요 (기본 5개)')
         lessons.append({'id': rid('ls'), 'week': wk, 'title': L.get('title', ''), 'summary': L.get('summary', ''), 'steps': steps})
         if not L.get('title'): errors.append(f'{where0}: title 이 비었어요')
     weeks = [l['week'] for l in lessons]
@@ -205,7 +214,8 @@ def main():
     json.dump({'format': 'educode-course', 'version': 1, 'savedAt': datetime.datetime.now().isoformat(timespec='seconds'), 'course': course, 'keys': keys},
               open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for l in course['lessons']:
-        print(f"✓ {l['week']}주차 {l['title']} — 활동 {len(l['steps'])}개: " + ' → '.join(s['kind'] for s in l['steps']))
+        core = [s for s in l['steps'] if not s.get('bonus')]; nb = len(l['steps']) - len(core)
+        print(f"✓ {l['week']}주차 {l['title']} — 활동 {len(core)}개: " + ' → '.join(s['kind'] for s in core) + (f'  + ⭐보너스 {nb}개' if nb else ''))
     print(f'\n완료: {out}  (LMS → 수업 · EduCode → 코스 편집 → 수업 파일 불러오기)')
 
 if __name__ == '__main__':
