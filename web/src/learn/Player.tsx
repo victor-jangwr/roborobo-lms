@@ -423,10 +423,16 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
             <div className="text-[12px] font-semibold ec-text-accent mb-1.5">목표</div>
             <Rich text={step.goal} className="text-[17px] font-semibold leading-snug" />
           </div>
-          {step.examples.map((ex, i) => (
-            <div key={i} className="grid grid-cols-2 gap-3">
-              <div className="ec-panel-2 p-3"><div className="text-[12px] mb-1.5" style={{ color: 'var(--ec-muted)' }}>입력 예시</div><div className="ec-mono text-[15px] whitespace-pre" style={{ color: 'var(--tk-n)' }}>{ex.input || '(없음)'}</div></div>
-              <div className="ec-panel-2 p-3"><div className="text-[12px] mb-1.5" style={{ color: 'var(--ec-muted)' }}>출력 예시</div><div className="ec-mono text-[15px] whitespace-pre" style={{ color: 'var(--tk-s)' }}>{ex.output}</div></div>
+          {(step.examples.length ? step.examples : step.tests.filter(t => !t.hidden).slice(0, 1)).map((ex, i) => (
+            <div key={i} className="rounded-2xl overflow-hidden" style={{ border: '1px solid var(--ec-line-2)' }}>
+              {ex.input && <div className="px-4 py-3" style={{ background: 'color-mix(in srgb, var(--ec-ink) 4%, transparent)' }}>
+                <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--ec-muted)' }}>⌨️ 이렇게 입력하면</div>
+                <div className="ec-mono text-[15px] whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--tk-n)' }}>{ex.input}</div>
+              </div>}
+              <div className="px-4 py-3" style={{ background: 'color-mix(in srgb, var(--ec-good) 8%, transparent)' }}>
+                <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--ec-good)' }}>🖥️ 정확히 이렇게 출력돼야 해요</div>
+                <div className="ec-mono text-[15px] whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--ec-ink)' }}>{ex.output}</div>
+              </div>
             </div>
           ))}
           {step.conditions.length > 0 && <div>
