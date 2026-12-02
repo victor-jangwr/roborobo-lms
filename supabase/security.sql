@@ -102,7 +102,8 @@ create policy rc_del on lms_records for delete
         and lms_rec_visible(kind, data) and lms_rec_writable(kind, data))));
 
 -- ── 학원 코드: 새 코드는 길고 예측 불가능하게, 틀린 시도는 잠금 ─────────────
-create or replace function lms_new_code(n int) returns text language sql volatile set search_path = public as $$
+-- Supabase 는 pgcrypto(gen_random_bytes)를 extensions 구역에 둬요 → 그 구역도 찾아보게
+create or replace function lms_new_code(n int) returns text language sql volatile set search_path = public, extensions as $$
   select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', (get_byte(b, i) % 32) + 1, 1), '')
     from (select gen_random_bytes(n) b) x, generate_series(0, n - 1) i
 $$;
