@@ -279,14 +279,50 @@ function PredictView({ step, ctx, done, onDone }: SVProps & { step: PredictStep 
   )
 }
 
-/** 터틀 그림판: 파이썬 화면(400×400)을 size 크기로 줄여 보여 줘요 */
-function TurtleBox({ boxRef, size = 360, label = '🐢 그림판' }: { boxRef: RefObject<HTMLDivElement | null>; size?: number; label?: string }) {
+/** 터틀 그림판: 파이썬 화면(400×400)을 size 크기로 줄여 보여 줘요. run 을 주면 '크게 그리기' 버튼이 생겨요 */
+function TurtleBox({ boxRef, size = 360, label = '🐢 그림판', run }: { boxRef: RefObject<HTMLDivElement | null>; size?: number; label?: string; run?: (el: HTMLElement, size: number) => Promise<unknown> }) {
+  const [big, setBig] = useState(false)
   return (
     <div className="ec-panel-2 p-3 shrink-0 flex flex-col gap-2" style={{ width: size + 24 }}>
-      <div className="text-[13px] font-semibold px-1" style={{ color: 'var(--ec-muted)' }}>{label}</div>
+      <div className="flex items-center justify-between px-1">
+        <span className="text-[13px] font-semibold" style={{ color: 'var(--ec-muted)' }}>{label}</span>
+        {run && <button onClick={() => setBig(true)} className="flex items-center gap-1 text-[12.5px] font-semibold ec-text-accent px-2 py-1 rounded-lg" style={{ background: 'color-mix(in srgb, var(--ec-accent) 12%, transparent)' }} title="넓은 화면에서 그리기"><Maximize2 size={13} />크게 그리기</button>}
+      </div>
+      {big && run && <TurtleBig run={run} onClose={() => { setBig(false); if (boxRef.current) void run(boxRef.current, 400) }} />}
       <div className="rounded-xl overflow-hidden relative" style={{ width: size, height: size, background: '#fff', border: '1px solid var(--ec-line)' }}>
         <div ref={boxRef} className="ec-turtle absolute left-0 top-0" style={{ width: 400, height: 400, transform: `scale(${size / 400})`, transformOrigin: '0 0' }} />
       </div>
+    </div>
+  )
+}
+
+/** 크게 그리기: 화면 가득 넓은 그림판에서 같은 코드를 다시 실행 */
+function TurtleBig({ run, onClose }: { run: (el: HTMLElement, size: number) => Promise<unknown>; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [mode, setMode] = useState<'wide' | 'zoom'>('wide')
+  const [busy, setBusy] = useState(false)
+  const box = Math.max(360, Math.min(innerWidth - 120, innerHeight - 170))
+  const world = mode === 'wide' ? Math.round(box / 2) * 2 : 400   // 넓게: 실제 크기 그대로 공간만 넓게 / 확대: 원래 그림판을 크게 확대
+  const go = async () => { if (!ref.current) return; setBusy(true); try { await run(ref.current, world) } finally { setBusy(false) } }
+  useEffect(() => { void go() }, [mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [onClose])
+  return (
+    <div className="fixed inset-0 z-[95] flex flex-col items-center justify-center gap-4" style={{ background: 'color-mix(in srgb, var(--ec-bg) 94%, transparent)', backdropFilter: 'blur(6px)' }}>
+      <div className="flex items-center gap-3">
+        <span className="text-[16px] font-bold mr-2">🐢 크게 그리기</span>
+        <div className="flex rounded-xl overflow-hidden" style={{ border: '1px solid var(--ec-line)' }}>
+          {([['wide', '넓은 공간'], ['zoom', '확대해서 보기']] as const).map(([m, t]) => (
+            <button key={m} onClick={() => setMode(m)} className={`px-4 h-9 text-[13.5px] font-semibold ${mode === m ? 'ec-grad' : ''}`} style={{ color: mode === m ? 'var(--ec-on-accent)' : 'var(--ec-sub)' }}>{t}</button>
+          ))}
+        </div>
+        <button className="ec-btn ec-btn-primary h-9" disabled={busy} onClick={() => void go()}><Play size={15} />{busy ? '그리는 중…' : '다시 실행'}</button>
+        <button className="ec-btn ec-btn-ghost h-9" onClick={onClose}><X size={15} />닫기</button>
+      </div>
+      <div className="rounded-2xl overflow-hidden relative shadow-2xl" style={{ width: box, height: box, background: '#fff', border: '1px solid var(--ec-line)' }}>
+        {/* 파이썬 터틀은 그림판 칸에 크기를 기억해서, 모드가 바뀌면 새 칸을 만들어요 */}
+        <div key={mode} ref={ref} className="ec-turtle absolute left-0 top-0" style={{ width: world, height: world, transform: `scale(${box / world})`, transformOrigin: '0 0' }} />
+      </div>
+      <div className="text-[12.5px]" style={{ color: 'var(--ec-faint)' }}>{mode === 'wide' ? `넓은 공간: 가로·세로 ${world}칸 (가운데가 0,0) · 작은 그림판보다 더 멀리까지 보여요` : '확대해서 보기: 작은 그림판(400칸)과 같은 그림을 크게 보여 줘요'} · Esc로 닫기</div>
     </div>
   )
 }
@@ -332,7 +368,7 @@ function RunView({ step, ctx, done, onDone, codeSize }: SVProps & { step: RunSte
       <section className="flex-1 min-w-0 flex flex-col gap-4">
         <div className="flex-1 min-h-0 flex gap-4">
           <div className="flex-1 min-w-0 flex flex-col"><EditorCard code={code} setCode={setCode} onRun={run} size={codeSize} /></div>
-          {turtle && <TurtleBox boxRef={turtleRef} />}
+          {turtle && <TurtleBox boxRef={turtleRef} run={(el, n) => runPython(code, stdin, el, n)} />}
         </div>
         <div className={`ec-panel-2 p-5 ${turtle ? 'h-[120px]' : 'h-[200px]'} overflow-auto ec-scroll`}>
           <div className="text-[13px] font-semibold mb-3" style={{ color: 'var(--ec-muted)' }}>실행 결과</div>
@@ -493,7 +529,7 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
         {(!showProblem || focus) && <div className="ec-panel-2 px-5 py-3 flex items-center justify-between"><span className="text-[15px]"><b className="ec-text-accent mr-2">목표</b><Inline text={plain(step.goal).split('\n')[0]} /></span>{!focus && <button className="text-[13px] ec-text-accent" onClick={() => setShowProblem(true)}>문제 펼치기</button>}</div>}
         <div className="flex-1 min-h-0 flex gap-4">
           <div className="flex-1 min-w-0 flex flex-col"><EditorCard code={code} setCode={setCode} onRun={run} size={codeSize} setSize={setCodeSize} focus={focus} setFocus={setFocus} onReset={() => setCode(step.starter)} onPaste={() => saveStep(ctx, step.id, { pasted: true })} /></div>
-          {turtle && <TurtleBox boxRef={turtleRef} size={focus ? 400 : 340} label="🐢 내 그림 (▶ 실행)" />}
+          {turtle && <TurtleBox boxRef={turtleRef} size={focus ? 400 : 340} label="🐢 내 그림 (▶ 실행)" run={(el, n) => runPython(code, stdin, el, n)} />}
         </div>
         <div className="h-[210px] shrink-0 flex gap-4">
           <div className="flex-1 min-w-0 ec-panel-2 flex flex-col overflow-hidden">

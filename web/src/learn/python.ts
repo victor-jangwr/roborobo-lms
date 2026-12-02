@@ -80,7 +80,7 @@ function friendly(msg: string): { text: string; line?: number } {
 }
 
 /** 실행: turtleEl 을 주면 그 상자에 터틀 그림을 그리고, 안 주면 터틀은 선분 기록만 해요 (채점용) */
-export async function runPython(code: string, stdin = '', turtleEl?: HTMLElement | null): Promise<RunOut> {
+export async function runPython(code: string, stdin = '', turtleEl?: HTMLElement | null, turtleSize = 400): Promise<RunOut> {
   await loadPython()
   const Sk = window.Sk!
   const turtle = usesTurtle(code)
@@ -90,7 +90,7 @@ export async function runPython(code: string, stdin = '', turtleEl?: HTMLElement
     try { SkT.TurtleGraphics?.reset?.() } catch { /* 처음 */ }
     turtleEl!.innerHTML = ''
     if (!turtleEl!.id) turtleEl!.id = 'ec-turtle-' + Math.random().toString(36).slice(2)
-    SkT.TurtleGraphics = { target: turtleEl!.id, width: 400, height: 400, animate: true } as never
+    SkT.TurtleGraphics = { target: turtleEl!.id, width: turtleSize, height: turtleSize, animate: true } as never
   }
   const lines = stdin.split('\n'); let li = 0
   let out = ''
