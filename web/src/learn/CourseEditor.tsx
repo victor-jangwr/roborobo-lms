@@ -127,7 +127,7 @@ export default function CourseEditor() {
 
   const saveLesson = (l: Lesson) => course && putCourse({ ...course, lessons: course.lessons.map(x => x.id === l.id ? l : x) })
   const newCourse = () => setMeta({ id: rid('course'), branchId: s.session!.branchId, title: '', subject: 'python', level: '', description: '', badge: { name: '', color: '#F4C77B' }, lessons: [], passRate: 0.8 })
-  const closePreview = () => { setPreview(false); useStore.setState(st => ({ progress: st.progress.filter(p => p.studentId !== '__preview'), learners: st.learners.filter(l => l.id !== '__preview') })) }
+  const closePreview = () => { setPreview(false); clearPreview() }
 
   return (
     <div className="grid gap-4">
@@ -269,7 +269,7 @@ function WeekEditor({ lesson, subject, onSave, onPreview, onDelete }: { lesson: 
           <div className="w-[72px] shrink-0"><div className="text-[11px] text-muted mb-1">주차</div><Input type="number" min={1} value={lesson.week} onChange={e => onSave({ ...lesson, week: +e.target.value || 1 })} /></div>
           <div className="flex-1 min-w-0"><div className="text-[11px] text-muted mb-1">수업 제목</div><Input value={lesson.title} onChange={e => onSave({ ...lesson, title: e.target.value })} className="font-semibold" /></div>
           <div className="pt-5 flex gap-2 shrink-0">
-            <Button variant="primary" icon={<MonitorPlay size={15} />} onClick={onPreview}>학생 화면으로 보기</Button>
+            <Button variant="primary" icon={<MonitorPlay size={15} />} onClick={onPreview}>자료 보기 (선생님)</Button>
             <Button variant="ghost" icon={<Trash2 size={14} />} onClick={onDelete} aria-label="주차 삭제" />
           </div>
         </div>
@@ -474,13 +474,16 @@ function Tip({ kind }: { kind: Kind }) {
   return <div className="text-[13px] leading-relaxed rounded-lg px-3 py-2 bg-accent-soft text-ink flex gap-2"><Sparkles size={15} className="text-accent shrink-0 mt-0.5" />{t}</div>
 }
 
-function PreviewPlayer({ course, lesson, onClose }: { course: Course; lesson: Lesson; onClose: () => void }) {
+export const clearPreview = () => useStore.setState(st => ({ progress: st.progress.filter(p => p.studentId !== '__preview'), learners: st.learners.filter(l => l.id !== '__preview') }))
+
+/** 선생님 보기: 학생 화면 그대로, 순서 상관없이 스텝 이동 · 기록은 남지 않음 */
+export function PreviewPlayer({ course, lesson, onClose }: { course: Course; lesson: Lesson; onClose: () => void }) {
   const mc: MyCourse = { cc: { id: '__preview_cc', classId: '', courseId: course.id, start: '', end: '', openMode: 'all', openedLessons: [] }, course, className: '미리보기', daysLeft: 30, open: () => true, openOn: () => undefined }
   return (
     <div className="fixed inset-0 z-[70]">
-      <div className="ec" style={{ height: '100%' }}><Player studentId="__preview" mc={mc} lesson={lesson} onExit={onClose} onCert={() => {}} /></div>
-      <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-3 rounded-full bg-black/80 text-white text-[13px] pl-4 pr-1.5 py-1.5 shadow-lg">
-        미리보기예요 · 학생 기록에 저장되지 않아요
+      <div className="ec" style={{ height: '100%' }}><Player studentId="__preview" mc={mc} lesson={lesson} onExit={onClose} onCert={() => {}} teacher /></div>
+      <div className="fixed bottom-[84px] left-6 z-[80] flex items-center gap-3 rounded-full bg-black/75 text-white text-[12.5px] pl-4 pr-1.5 py-1.5 shadow-lg">
+        기록이 남지 않아요
         <button className="rounded-full bg-white text-black px-3 py-1 font-semibold" onClick={onClose}>닫기</button>
       </div>
     </div>

@@ -16,7 +16,8 @@ const STAGE_LABEL: Record<Step['stage'], string> = { warmup: '워밍업', concep
 export type Gain = { xp: number; coin: number; levelUp?: number; label?: string } | null
 interface Ctx { studentId: string; courseId: string; lessonId: string; classId: string }
 
-export default function Player({ studentId, mc, lesson, onExit, onCert }: { studentId: string; mc: MyCourse; lesson: Lesson; onExit: () => void; onCert: (no: string) => void }) {
+/** teacher: 선생님 보기 — 순서와 상관없이 아무 스텝으로나 바로 이동 */
+export default function Player({ studentId, mc, lesson, onExit, onCert, teacher }: { studentId: string; mc: MyCourse; lesson: Lesson; onExit: () => void; onCert: (no: string) => void; teacher?: boolean }) {
   const s = useStore()
   const learner = learnerOf(s, studentId)
   const lv = levelOf(learner.xp)
@@ -30,6 +31,9 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
   const [gain, setGain] = useState<Gain>(null)
   const [focus, setFocus] = useState(false)
   const [codeSize, setCodeSize] = useState(16)
+  const [pick, setPick] = useState(false)
+  const pickRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => { if (!pick) return; const h = (e: MouseEvent) => { if (!pickRef.current?.contains(e.target as Node)) setPick(false) }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h) }, [pick])
   const step = lesson.steps[idx]
   const ctx: Ctx = { studentId, courseId: mc.course.id, lessonId: lesson.id, classId: cc.classId }
   const rec = prog?.steps[step.id]
@@ -45,7 +49,7 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
   const lessonDone = !!prog?.doneAt
   const coreCount = lesson.steps.filter(st => !st.bonus).length
   const bonusSteps = lesson.steps.filter(st => st.bonus)
-  const canGo = (i: number) => (!!lesson.steps[i]?.bonus && lessonDone) || i <= Math.min(maxOpen, Math.max(current, prog?.steps[step.id]?.done ? idx + 1 : current))
+  const canGo = (i: number) => !!teacher || (!!lesson.steps[i]?.bonus && lessonDone) || i <= Math.min(maxOpen, Math.max(current, prog?.steps[step.id]?.done ? idx + 1 : current))
   const next = () => { if (idx + 1 < lesson.steps.length && canGo(idx + 1)) setIdx(idx + 1) }
   const nextLocked = idx + 1 < lesson.steps.length && !canGo(idx + 1)
   const waitingTeacher = !!live && idx + 1 < lesson.steps.length && idx + 1 > live.openStep && rec?.done
@@ -76,14 +80,28 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
               : <>스텝 <b className="ec-text-accent">{Math.min(idx + 1, coreCount)}</b> / {coreCount} · {STAGE_LABEL[step.stage]}</>}</span>
             {live && <span className="ec-chip ml-2" style={{ background: 'color-mix(in srgb, var(--ec-b) 18%, transparent)', color: 'var(--ec-b)' }}>● 라이브 수업</span>}
           </nav>
-          <div className="flex items-center gap-4">
+          {teacher && <span className="relative" ref={pickRef}>
+              <button onClick={() => setPick(!pick)} className="ec-btn ec-btn-ghost h-9 text-[13px]" aria-expanded={pick}>📑 스텝 고르기 <ChevronRight size={14} className={pick ? 'rotate-90 transition-transform' : 'transition-transform'} /></button>
+              {pick && <>
+                <span className="absolute right-0 top-11 z-[61] w-[360px] max-h-[70vh] overflow-auto ec-scroll ec-panel p-2 flex flex-col" style={{ background: 'var(--ec-bg)' }}>
+                  {lesson.steps.map((st, i) => (
+                    <button key={st.id} onClick={() => { setIdx(i); setPick(false) }} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-[14px]" style={i === idx ? { background: 'color-mix(in srgb, var(--ec-a) 16%, transparent)' } : undefined}>
+                      <b className="w-6 text-right shrink-0 ec-text-accent">{st.bonus ? '⭐' : i + 1}</b>
+                      <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{st.title}</span><span className="block text-[12px]" style={{ color: 'var(--ec-muted)' }}>{st.bonus ? '보너스' : STAGE_LABEL[st.stage]}</span></span>
+                      {i === idx && <span className="text-[12px] ec-text-accent shrink-0">지금</span>}
+                    </button>
+                  ))}
+                </span>
+              </>}
+            </span>}
+          {teacher ? <span className="ec-chip" style={{ background: 'color-mix(in srgb, var(--ec-b) 18%, transparent)', color: 'var(--ec-b)' }}>👩‍🏫 선생님 보기</span> : <div className="flex items-center gap-4">
             <span className="ec-chip" style={{ background: 'color-mix(in srgb, var(--ec-a) 14%, transparent)', color: 'var(--ec-accent-text)', border: '1px solid color-mix(in srgb, var(--ec-a) 30%, transparent)' }}>● {learner.coins.toLocaleString()} 코인</span>
             <div className="w-[120px]">
               <div className="flex justify-between text-[12px] mb-1"><b>Lv {lv.level}</b><span style={{ color: 'var(--ec-muted)' }}>{lv.into}/{lv.need}</span></div>
               <Bar pct={lv.pct} />
             </div>
             <PetAvatar species={learner.pet?.species} level={lv.level} size={42} equipped={learner.equipped} />
-          </div>
+          </div>}
         </header>
       )}
 
@@ -98,7 +116,8 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
       <footer className="h-[72px] shrink-0 flex items-center gap-3 px-6 border-t" style={{ borderColor: 'var(--ec-line)', background: 'color-mix(in srgb, var(--ec-bg) 55%, transparent)', backdropFilter: 'blur(14px)' }}>
         <button className="ec-btn ec-btn-ghost" disabled={idx === 0} onClick={() => setIdx(idx - 1)}><ArrowLeft size={16} /> 이전 스텝</button>
         <div className="flex-1 flex items-center justify-center text-[13px]" style={{ color: 'var(--ec-muted)' }}>
-          {step.bonus ? '보너스 문제는 선택이에요. 풀수록 경험치와 코인이 쌓여요!'
+          {teacher ? '선생님 보기 · 위의 막대나 📑 스텝 고르기로 아무 스텝이나 바로 갈 수 있어요'
+            : step.bonus ? '보너스 문제는 선택이에요. 풀수록 경험치와 코인이 쌓여요!'
             : step.kind === 'wrap' && rec?.done && bonusSteps.length ? <span className="ec-text-accent font-semibold">⭐ 더 하고 싶다면 보너스 문제 {bonusSteps.length}개에 도전해 보세요 (선택)</span>
             : waitingTeacher ? <span className="flex items-center gap-2"><Lock size={14} /> 선생님이 다음 스텝을 열어 주실 때까지 기다려요</span> : !rec?.done ? '이 스텝을 끝내면 다음 스텝이 열려요' : ''}
         </div>
@@ -110,7 +129,7 @@ export default function Player({ studentId, mc, lesson, onExit, onCert }: { stud
             <button className="ec-btn ec-btn-ghost" onClick={onExit}>그만하기</button>
             {idx + 1 < lesson.steps.length && <button className="ec-btn ec-btn-primary" onClick={() => setIdx(idx + 1)}>다음 보너스 <ChevronRight size={18} /></button>}
           </span>
-          : idx + 1 < lesson.steps.length ? <button className="ec-btn ec-btn-primary" disabled={nextLocked || !rec?.done} onClick={next}>다음 스텝 <ChevronRight size={18} /></button> : rec?.done && <button className="ec-btn ec-btn-primary" onClick={onExit}>수업 목록으로 <ChevronRight size={18} /></button>}
+          : idx + 1 < lesson.steps.length ? <button className="ec-btn ec-btn-primary" disabled={!teacher && (nextLocked || !rec?.done)} onClick={next}>다음 스텝 <ChevronRight size={18} /></button> : rec?.done && <button className="ec-btn ec-btn-primary" onClick={onExit}>수업 목록으로 <ChevronRight size={18} /></button>}
       </footer>
 
       <AnimatePresence>

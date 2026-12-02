@@ -1,5 +1,6 @@
 // 강사용 EduCode 화면: 수업 진행(라이브 현황판) · 리포트 · 코스 배정
-import { ExternalLink, Play, SkipForward, Square, FastForward, Copy, Trash2, Eye } from 'lucide-react'
+import { ExternalLink, Play, SkipForward, Square, FastForward, Copy, Trash2, Eye, MonitorPlay } from 'lucide-react'
+import { PreviewPlayer, clearPreview } from '../learn/CourseEditor'
 import { Fragment, useMemo, useState } from 'react'
 import type { Route } from '../components/Shell'
 import { Button, Card, CardHead, Field, Input, Modal, PageHead, Pill, Select, Tabs } from '../components/ui'
@@ -29,6 +30,7 @@ export default function Learn(_: { go: (r: Route) => void }) {
   const studs = cc ? s.enrollments.filter(e => e.classId === cc.classId && (!e.end || e.end >= s.clock.date)).map(e => s.students.find(x => x.id === e.studentId)).filter(Boolean) as typeof s.students : []
   const now = `${s.clock.date} ${s.clock.time}`
   const [peek, setPeek] = useState<{ name: string; code: string; step: string } | null>(null)
+  const [show, setShow] = useState(false)
 
   return (
     <div>
@@ -70,8 +72,9 @@ export default function Learn(_: { go: (r: Route) => void }) {
                   right={cc.live?.lessonId === lesson.id ? <>
                     <Button variant="primary" icon={<SkipForward size={15} />} disabled={cc.live.openStep >= lesson.steps.length - 1} onClick={() => openNextStep(cc.id, lesson.steps.length)}>다음 스텝 열기</Button>
                     <Button icon={<FastForward size={15} />} onClick={() => openAllSteps(cc.id, lesson.steps.length)}>모두 열기</Button>
+                    <Button icon={<MonitorPlay size={15} />} onClick={() => setShow(true)}>자료 보기</Button>
                     <Button variant="danger" icon={<Square size={14} />} onClick={() => endLive(cc.id)}>라이브 종료</Button>
-                  </> : <Button variant="primary" icon={<Play size={15} />} onClick={() => startLesson(cc.id, lesson.id)}>이 차시 라이브 시작</Button>} />
+                  </> : <><Button icon={<MonitorPlay size={15} />} onClick={() => setShow(true)}>자료 보기</Button><Button variant="primary" icon={<Play size={15} />} onClick={() => startLesson(cc.id, lesson.id)}>이 차시 라이브 시작</Button></>} />
                 <div className="px-5 pb-4 flex gap-1.5 flex-wrap">
                   {lesson.steps.map((st, i) => {
                     const openUpTo = cc.live?.lessonId === lesson.id ? cc.live.openStep : lesson.steps.length - 1
@@ -120,6 +123,7 @@ export default function Learn(_: { go: (r: Route) => void }) {
       <Modal open={!!peek} onClose={() => setPeek(null)} title={`${peek?.name} 학생 코드`} sub={peek?.step} width={640}>
         {peek && <pre className="font-mono text-[14px] leading-relaxed p-4 rounded-lg bg-[#0D1224] text-[#E9ECF5] overflow-auto ec-tokens" dangerouslySetInnerHTML={{ __html: highlight(peek.code) }} />}
       </Modal>
+      {show && course && lesson && <PreviewPlayer course={course} lesson={lesson} onClose={() => { setShow(false); clearPreview() }} />}
     </div>
   )
 }
