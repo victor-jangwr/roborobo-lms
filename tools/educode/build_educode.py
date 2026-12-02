@@ -101,6 +101,28 @@ def embed(url: str) -> str:
     if m: return f'https://www.canva.com/design/{m.group(1)}/{m.group(2)}/view?embed'
     return u
 
+IMG_MAX = 1600     # 수업 카드 그림은 화면에서 약 860px — 선명한 태블릿 화면에서도 깨지지 않는 크기
+IMG_QUALITY = 85
+
+def shrink_image(mime: str, data: bytes) -> tuple:
+    """그림을 긴 쪽 1600px 이하 WebP(화질 85)로 줄여요. 투명 배경은 유지, 더 작아질 때만 바꿈."""
+    try:
+        from PIL import Image
+        import io
+        im = Image.open(io.BytesIO(data))
+        if getattr(im, 'is_animated', False): return mime, data
+        im.load()
+        if im.mode not in ('RGB', 'RGBA'): im = im.convert('RGBA' if 'A' in im.mode or 'transparency' in im.info else 'RGB')
+        if max(im.size) > IMG_MAX:
+            k = IMG_MAX / max(im.size)
+            im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+        out = io.BytesIO(); im.save(out, 'WEBP', quality=IMG_QUALITY, method=6)
+        small = out.getvalue()
+        if len(small) < len(data): return 'webp', small
+    except Exception as e:
+        warns.append(f'그림을 줄이지 못해 원본 그대로 넣었어요 ({e})')
+    return mime, data
+
 def card_out(c: dict, where: str) -> dict:
     out = {'head': c.get('head', ''), 'body': c.get('body', '')}
     if c.get('code'): out['code'] = c['code']
@@ -111,8 +133,13 @@ def card_out(c: dict, where: str) -> dict:
             ext = os.path.splitext(img)[1].lower().lstrip('.')
             mime = {'jpg': 'jpeg', 'jpeg': 'jpeg', 'png': 'png', 'webp': 'webp'}.get(ext, 'jpeg')
             data = open(img, 'rb').read()
-            if len(data) > 300_000: warns.append(f'{where}: 이미지가 커요 ({len(data)//1024}KB). 1280px·quality 80으로 줄이면 좋아요')
+            mime, data = shrink_image(mime, data)
             img = f'data:image/{mime};base64,' + base64.b64encode(data).decode()
+        elif img.startswith('data:image/'):
+            m = re.match(r'data:image/([a-z]+);base64,(.+)$', img, re.S)
+            if m:
+                mime, data = shrink_image(m.group(1), base64.b64decode(m.group(2)))
+                img = f'data:image/{mime};base64,' + base64.b64encode(data).decode()
         out['image'] = img
         out['imageAlt'] = c.get('imageAlt') or c.get('head', '')
     else:

@@ -118,8 +118,8 @@ export default function CourseEditor() {
     setHosting('busy')
     for (const c of useStore.getState().courses.filter(x => x.branchId === s.session?.branchId && inlineImageCount(x) > 0)) {
       const r = await hostCourseImages(c, c.branchId).catch(() => null)
-      if (r?.uploaded) { const cur = useStore.getState().courses.find(x => x.id === c.id); if (cur) putCourse({ ...cur, lessons: r.course.lessons }) }
-      if (r && r.kept) break
+      if (r?.uploaded || r?.shrunk) { const cur = useStore.getState().courses.find(x => x.id === c.id); if (cur) putCourse({ ...cur, lessons: r.course.lessons }) }
+      if (r && r.kept && !r.shrunk) break
     }
     setHosting(lastHostError === 'missing' ? 'missing' : 'idle')
   }
@@ -381,11 +381,11 @@ function ImportDialog({ file, courses, current, onClose, onDone }: { file: { cou
     const keys = file.keys
     // 설명 그림을 서버 보관함에 올리고 주소로 바꿔 둠 (실패하면 파일째 그대로 둬도 화면에는 보여요)
     setBusy(true)
-    const hosted = await hostCourseImages(file.course, file.course.branchId).catch(() => ({ course: file.course, uploaded: 0, kept: 0 }))
+    const hosted = await hostCourseImages(file.course, file.course.branchId).catch(() => ({ course: file.course, uploaded: 0, kept: 0, shrunk: 0 }))
     setBusy(false)
     const fc = hosted.course
     const incH = [...fc.lessons].sort((a, b) => a.week - b.week)
-    if (hosted.kept) s.toast({ title: `설명 그림 ${hosted.kept}장은 수업 파일 안에 그대로 두었어요`, body: '서버 그림 보관함이 없어요. 설정 SQL(setup.sql)을 다시 실행하면 다음부터 자동으로 올려요.', tone: 'warn' })
+    if (hosted.kept) s.toast({ title: `설명 그림 ${hosted.kept}장은 줄여서 코스 안에 넣었어요`, body: '서버 그림 보관함이 없어요. 설정 SQL(setup.sql)을 다시 실행하면 다음부터 자동으로 올려요.', tone: 'warn' })
     if (target === 'new') {
       useStore.setState(st => ({ courses: [...st.courses, fc], stepKeys: [...st.stepKeys, ...keys] }))
       s.toast({ title: `「${file.course.title}」 코스를 만들었어요`, body: `${inc.length}주차`, tone: 'good' })

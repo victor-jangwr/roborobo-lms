@@ -21,15 +21,18 @@ async function hashOf(blob: Blob): Promise<string> {
   } catch { return Math.random().toString(36).slice(2, 14) }
 }
 
-/** 그림을 가로 최대 max px 의 WebP 로 다시 줄입니다 (보통 JPEG 의 1/2~1/3 크기). 브라우저가 WebP 를 못 만들면 원본 그대로. */
-export function shrinkData(data: string, max = 1100, q = 0.8): Promise<string> {
+/** 그림을 긴 쪽 최대 max px 의 WebP 로 줄입니다. 수업 카드(화면 약 860px)를 선명한 태블릿 화면에서 봐도 깨지지 않는 크기.
+ *  투명 배경은 그대로 두고, 더 작아질 때만 바꿔요. 브라우저가 WebP 를 못 만들면 원본 그대로. */
+export function shrinkData(data: string, max = 1600, q = 0.85): Promise<string> {
+  // 이미 줄인 그림(작은 WebP)은 다시 줄이지 않음 — 열 때마다 화질이 떨어지지 않게
+  if (data.startsWith('data:image/webp') && data.length < 550_000) return Promise.resolve(data)
   return new Promise(ok => {
     const img = new Image()
     img.onload = () => {
       const k = Math.min(1, max / Math.max(img.width, img.height))
       const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k)
       const g = cv.getContext('2d'); if (!g) return ok(data)
-      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height)
+      g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, cv.width, cv.height)
       const w = cv.toDataURL('image/webp', q)
       ok(w.startsWith('data:image/webp') && w.length < data.length ? w : data)
     }
@@ -65,22 +68,26 @@ export function preloadLessonImages(steps: { kind: string; cards?: SlideCard[] }
 }
 
 /** 코스 안 모든 설명 카드의 파일째 그림을 보관함 주소로 바꿉니다. 올린 장수와 실패 장수를 함께 돌려줘요. */
-export async function hostCourseImages(course: Course, branchId: string): Promise<{ course: Course; uploaded: number; kept: number }> {
-  let uploaded = 0, kept = 0
+export async function hostCourseImages(course: Course, branchId: string): Promise<{ course: Course; uploaded: number; kept: number; shrunk: number }> {
+  let uploaded = 0, kept = 0, shrunk = 0
   const fix = async (c: SlideCard): Promise<SlideCard> => {
     if (!c.image?.startsWith('data:')) return c
     const url = await uploadImage(c.image, branchId)
     if (url) { uploaded++; return { ...c, image: url } }
-    kept++; return c
+    // 보관함에 못 올리면 그림을 줄여서 코스 안에 넣어 둠 (코스가 너무 커져 저장이 실패하지 않게)
+    kept++
+    const small = await shrinkData(c.image)
+    if (small !== c.image) { shrunk++; return { ...c, image: small } }
+    return c
   }
   const lessons = await Promise.all(course.lessons.map(async l => ({
     ...l, steps: await Promise.all(l.steps.map(async s => s.kind === 'slide' ? { ...s, cards: await Promise.all(s.cards.map(fix)) } : s)),
   })))
-  return { course: { ...course, lessons }, uploaded, kept }
+  return { course: { ...course, lessons }, uploaded, kept, shrunk }
 }
 
 /** 편집 화면에서 고른 그림 파일을 1280px 이하 JPEG 로 줄여 data 주소로 만듭니다. */
-export function fileToSmallImage(file: File, max = 1280): Promise<string> {
+export function fileToSmallImage(file: File, max = 1600): Promise<string> {
   return new Promise((ok, fail) => {
     const img = new Image(); const url = URL.createObjectURL(file)
     img.onload = () => {
