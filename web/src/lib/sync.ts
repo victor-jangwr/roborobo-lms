@@ -3,7 +3,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { cloud } from './cloud'
 import { buildSeed, defaultSettings, type DB } from './seed'
-import { seedCourses } from '../learn/content'
+import { seedCourses } from '../features/educode/content'
 import { useStore } from './store'
 import { fromServer, toServer } from './pgsafe'
 import type { Settings } from './types'
@@ -14,6 +14,9 @@ export const KINDS = ['teachers', 'terms', 'classes', 'students', 'enrollments',
 type Kind = typeof KINDS[number]
 type Item = { id: string }
 type Snap = { [K in Kind]: Item[] } & { settings: Settings; reads: DB['reads'] }
+
+const KIND_LABEL: Record<string, string> = { settings: '설정', teachers: '강사 정보', terms: '학기', products: '상품·수강료', payments: '수납', discountRules: '할인 규칙', studentDiscounts: '학생 할인',
+  students: '학생', classes: '반', invoices: '청구', consults: '상담', messages: '메시지', channels: '대화방', attendances: '출결', makeups: '보강', courses: '코스' }
 
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error' | 'offline'
 let status: SyncStatus = 'idle'
@@ -190,13 +193,28 @@ export async function flush() {
     // 코스는 크기가 커서 하나씩 저장 — 한 코스가 실패해도 다른 변경은 저장되고, 어떤 코스가 문제인지 알 수 있어요
     const big = ups.filter(u => u.kind === 'courses'), small = ups.filter(u => u.kind !== 'courses')
     const failed: string[] = []; let firstErr: unknown = null
+    const denied: string[] = []   // 권한이 없어 서버가 거절한 변경 — 다시 보내도 안 되니 재시도하지 않음
+    const isDenied = (e: { code?: string } | null) => e?.code === '42501'
     for (const u of big) {
       const { error } = await cloud.from('lms_records').upsert(u)
-      if (error) { failed.push((u.data as { title?: string }).title || u.id); firstErr ??= error }
+      if (isDenied(error)) denied.push(u.kind)
+      else if (error) { failed.push((u.data as { title?: string }).title || u.id); firstErr ??= error }
     }
     for (let i = 0; i < small.length; i += 500) {
-      const { error } = await cloud.from('lms_records').upsert(small.slice(i, i + 500))
-      if (error) throw error
+      const part = small.slice(i, i + 500)
+      const { error } = await cloud.from('lms_records').upsert(part)
+      if (!error) continue
+      if (!isDenied(error)) throw error
+      // 묶음 중 어떤 줄이 거절됐는지 하나씩 다시 보내 확인
+      for (const u of part) {
+        const r = await cloud.from('lms_records').upsert(u)
+        if (isDenied(r.error)) denied.push(u.kind)
+        else if (r.error) throw r.error
+      }
+    }
+    if (denied.length) {
+      const names = [...new Set(denied)].map(k => KIND_LABEL[k] ?? k).join(', ')
+      useStore.getState().toast({ title: '권한이 없어 저장되지 않은 변경이 있어요', body: `${names} — 원장님 계정에서 바꿔 주세요. 새로고침하면 서버 내용으로 돌아가요.`, tone: 'warn' })
     }
     if (failed.length) {
       const msg = (firstErr as { message?: string })?.message ?? ''

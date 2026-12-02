@@ -78,9 +78,45 @@ Gemini 가 "high demand"(서버 바쁨)로 실패하면 정리 서버가 잠시 
 - 출결이 찍히면 문자 기록이 `lms_records`에 저장되고, DB 트리거가 `lms_sms_outbox` 대기열에 넣습니다.
 - 휴대폰 앱이 5초마다 `lms_claim_sms`로 가져가 발송하고 `lms_finish_sms`로 결과를 알립니다. 결과는 LMS 화면에 실시간으로 표시됩니다.
 - 여러 휴대폰이 켜져 있어도 같은 문자를 두 번 보내지 않습니다.
-- 온라인 결제(PG)는 `web/src/lib/payments.ts`의 `PaymentGateway`를 구현하면 켜집니다.
+- 온라인 결제(PG)는 `web/src/features/billing/payments.ts`의 `PaymentGateway`를 구현하면 켜집니다.
 
 ## 테스트 단계의 한계
 - 데이터는 종류별 JSON(`lms_records`)으로 저장합니다. 운영 전환 시 `supabase/archive/schema-plan.sql`의 정규화된 표로 옮깁니다.
 - 선생님 권한(설정 → 권한)은 화면에서 적용됩니다. 수납·할인 기록과 반·학생 삭제는 서버에서도 원장만 가능하지만, 그 밖의 학원 데이터는 같은 지점 선생님이면 서버에서 읽을 수 있습니다.
 - Supabase 무료 프로젝트는 일주일 동안 쓰지 않으면 일시 정지됩니다. 대시보드에서 Restore를 누르면 다시 켜집니다.
+
+## 코드 구조 (기능별)
+
+```
+web/src/
+  main.tsx            화면 고르기: ?pay 학부모 결제 / ?learn 학생 EduCode / 그 외 학원 관리 (필요한 코드만 내려받음)
+  App.tsx             학원 관리 화면 메뉴 (메뉴마다 처음 열 때 내려받음)
+  features/
+    auth/             로그인 · 서버 계정 가입(학원 코드)
+    dashboard/        대시보드
+    students/         학생 명단 · 학생 정보
+    classes/          반 관리 · 시간표
+    schedule/         일정 · 보강
+    attendance/       출결 태블릿(키오스크)
+    billing/          청구 · 수납 · 학부모 결제 화면 · 결제 연동
+    consult/          상담 기록
+    chat/             선생님 메신저
+    stats/            통계
+    franchise/        가맹 본사 · 로열티 정산
+    settings/         설정 · 서버 계정 · 선생님 권한
+    educode/          EduCode 수업(학생 화면 · 수업 진행 · 코스 편집 · 파이썬 실행기)
+  components/         여러 기능이 같이 쓰는 화면 조각 (버튼·카드·메뉴 틀 등)
+  lib/                공통 기반: 저장소(store) · 서버 동기화(sync) · 타입 · 날짜 계산 · 권한 · 보안(safeUrl·csp·pgsafe)
+supabase/
+  setup.sql           서버 표·기본 권한 (처음 한 번)
+  educode.sql         EduCode 학생 접속
+  security.sql        보안 강화 — setup.sql·educode.sql 을 실행한 뒤에는 항상 마지막에 다시 실행
+  functions/          결제 승인 · 통화 녹음 정리 (Edge Function)
+```
+
+## 보안 요약
+
+- 서버: 지점마다 데이터가 완전히 분리(RLS). 설정·강사 권한·학기·상품은 원장만 수정, 출결 태블릿은 출결에 필요한 것만, '원장만 보기' 상담·1:1 대화는 서버에서도 보호.
+- 대입 공격 방지: 학원 코드 5번 틀리면 1시간 잠금(새 코드는 8자리 무작위), 학생 PIN은 틀릴수록 더 오래 잠금 + 학원 전체 시도 제한.
+- 화면: 수업 파일·PPT 칸의 주소는 https 만 허용, 바깥 사이트는 격리(iframe sandbox), 콘텐츠 보안 정책(CSP)으로 모르는 사이트 연결 차단.
+- 비밀 키(토스 시크릿·Gemini)는 화면에 없고 서버(Edge Function Secrets)에만 있어요.

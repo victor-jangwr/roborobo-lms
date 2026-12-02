@@ -7,8 +7,8 @@ import { addDays, fromMin, monthOf, termFor, toMin, weekdayOf, ymd } from './uti
 import { seedConsults } from './consultSeed'
 import { seedChat } from './chatSeed'
 
-import type { ClassCourse, Course, Learner, LessonProgress, StepKey } from '../learn/types'
-import { seedCourses, PY_COURSE_ID } from '../learn/content'
+import type { ClassCourse, Course, Learner, LessonProgress, StepKey } from '../features/educode/types'
+import { seedCourses, PY_COURSE_ID } from '../features/educode/content'
 
 export interface DB {
   branches: Branch[]; teachers: Teacher[]; terms: Term[]; classes: Klass[]

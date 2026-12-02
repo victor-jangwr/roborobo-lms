@@ -1,4 +1,19 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
+
+// 메뉴 화면은 처음 열 때 내려받아요 (첫 화면이 빨리 뜨게)
+const Franchise = lazy(() => import('./features/franchise/Franchise'))
+const Billing = lazy(() => import('./features/billing/Billing'))
+const Classes = lazy(() => import('./features/classes/Classes'))
+const Config = lazy(() => import('./features/settings/Config'))
+const Chat = lazy(() => import('./features/chat/Chat'))
+const Consult = lazy(() => import('./features/consult/Consult'))
+const Dashboard = lazy(() => import('./features/dashboard/Dashboard'))
+const Kiosk = lazy(() => import('./features/attendance/Kiosk'))
+const Schedule = lazy(() => import('./features/schedule/Schedule'))
+const Stats = lazy(() => import('./features/stats/Stats'))
+const Timetable = lazy(() => import('./features/classes/Timetable'))
+const Learn = lazy(() => import('./features/educode/Learn'))
+const PageLoading = () => <div className="py-24 text-center text-muted text-[14px]">불러오는 중…</div>
 
 /** 어느 화면에서든 학생을 누르면 열리는 학생 정보 */
 function GlobalStudent() {
@@ -8,27 +23,15 @@ function GlobalStudent() {
   return <><StudentDrawer id={id} onClose={() => open(null)} onEdit={(s) => { open(null); setEdit(s) }} /><StudentForm draft={edit} onClose={() => setEdit(null)} /></>
 }
 import { Shell, canSee, type Route } from './components/Shell'
-import Franchise from './pages/Franchise'
 import { canDo } from './lib/perms'
 import { Toasts } from './components/ui'
 import { useStore } from './lib/store'
 import { isCloud } from './lib/cloud'
-import { autoRemind } from './lib/payments'
-import CloudGate from './pages/CloudGate'
-import Billing from './pages/Billing'
-import Classes from './pages/Classes'
-import Config from './pages/Config'
-import Chat from './pages/Chat'
-import Consult from './pages/Consult'
-import Dashboard from './pages/Dashboard'
-import Kiosk from './pages/Kiosk'
-import Login from './pages/Login'
-import Schedule from './pages/Schedule'
-import Stats from './pages/Stats'
-import Students, { StudentDrawer, StudentForm } from './pages/Students'
+import { autoRemind } from './features/billing/payments'
+import CloudGate from './features/auth/CloudGate'
+import Login from './features/auth/Login'
+import Students, { StudentDrawer, StudentForm } from './features/students/Students'
 import type { Student } from './lib/types'
-import Timetable from './pages/Timetable'
-import Learn from './pages/Learn'
 
 const ROUTES: Route[] = ['franchise', 'dashboard', 'chat', 'consult', 'classes', 'students', 'timetable', 'schedule', 'billing', 'stats', 'config', 'kiosk', 'learn']
 const fromHash = (): Route => { const h = location.hash.replace('#', '') as Route; return ROUTES.includes(h) ? h : 'dashboard' }
@@ -51,8 +54,8 @@ export default function App() {
   const go = (r: Route) => { if (location.hash !== '#' + r) location.hash = r; setRoute(r); window.scrollTo({ top: 0 }) }
 
   if (!session) return <>{isCloud ? <CloudGate /> : <Login />}<Toasts /></>
-  if (session.role === 'kiosk' || route === 'kiosk') return <><Kiosk onExit={session.role === 'kiosk' ? undefined : () => go('dashboard')} /><Toasts /></>
+  if (session.role === 'kiosk' || route === 'kiosk') return <><Suspense fallback={<PageLoading />}><Kiosk onExit={session.role === 'kiosk' ? undefined : () => go('dashboard')} /></Suspense><Toasts /></>
   const allowed = canSee(route, session.role, !!useStore.getState().cloudMe?.hq_org_id, p => canDo(useStore.getState(), p)) ? route : 'dashboard'
   const Page = { franchise: Franchise, dashboard: Dashboard, chat: Chat, consult: Consult, classes: Classes, students: Students, timetable: Timetable, schedule: Schedule, billing: Billing, stats: Stats, config: Config, kiosk: Dashboard, learn: Learn }[allowed]
-  return <><Shell route={allowed} go={go}><Page go={go} /></Shell><GlobalStudent /><Toasts /></>
+  return <><Shell route={allowed} go={go}><Suspense fallback={<PageLoading />}><Page go={go} /></Suspense></Shell><GlobalStudent /><Toasts /></>
 }

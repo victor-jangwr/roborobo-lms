@@ -1,6 +1,7 @@
 -- 로보로보 LMS · 테스트 서버 설정 (Supabase 무료 플랜)
 -- Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여 넣고 Run 을 누르세요.
 -- 여러 번 실행해도 괜찮습니다. 표 이름은 모두 lms_ 로 시작해서 다른 프로젝트 표와 섞이지 않습니다.
+-- ⚠ 이 파일을 다시 실행했다면 마지막에 security.sql 도 꼭 다시 실행하세요 (보안 규칙이 이전 것으로 돌아가요).
 
 create extension if not exists pgcrypto;
 

@@ -1,4 +1,5 @@
-import * as XLSX from 'xlsx'
+// 엑셀 라이브러리(xlsx)는 크기가 커서 엑셀 저장·불러오기를 누를 때만 내려받아요
+const xlsx = () => import('xlsx')
 
 type ClaudeWin = { claude?: { use?: (n: string) => Promise<{ save: (r: { filename: string; data: ArrayBuffer }) => Promise<unknown> } | null> } }
 
@@ -21,7 +22,8 @@ export async function saveFile(filename: string, data: ArrayBuffer): Promise<'sa
   return 'saved'
 }
 
-export function workbook(sheets: { name: string; rows: Record<string, string | number>[] }[]): ArrayBuffer {
+export async function workbook(sheets: { name: string; rows: Record<string, string | number>[] }[]): Promise<ArrayBuffer> {
+  const XLSX = await xlsx()
   const wb = XLSX.utils.book_new()
   for (const s of sheets) {
     const ws = XLSX.utils.json_to_sheet(s.rows)
@@ -34,6 +36,7 @@ export function workbook(sheets: { name: string; rows: Record<string, string | n
 
 export async function readSheet(file: File): Promise<Record<string, unknown>[]> {
   const buf = await file.arrayBuffer()
+  const XLSX = await xlsx()
   const wb = XLSX.read(buf, { type: 'array' })
   const ws = wb.Sheets[wb.SheetNames[0]]
   return XLSX.utils.sheet_to_json(ws, { defval: '' }) as Record<string, unknown>[]
