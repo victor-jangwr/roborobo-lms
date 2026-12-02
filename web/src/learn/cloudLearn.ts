@@ -2,6 +2,7 @@
 import { cloud, isCloud } from '../lib/cloud'
 import { useStore } from '../lib/store'
 import type { Learner, LessonProgress } from './types'
+import { fromServer, toServer } from '../lib/pgsafe'
 
 /** 학생 접속 지점: 링크(?learn=지점) → 이 기기에 기억된 지점 순서 */
 export const learnBranch = () => {
@@ -37,7 +38,7 @@ export async function cloudLoad(): Promise<boolean> {
   const token = getToken(); if (!token || !cloud) return false
   const { data, error } = await cloud.rpc('lms_learn_state', { p_token: token })
   if (error || !data) { setToken(null); return false }
-  const d = data as Record<string, unknown> & { progress: LessonProgress[]; learners: Learner[]; academyName?: string; studentId: string }
+  const d = fromServer(data) as Record<string, unknown> & { progress: LessonProgress[]; learners: Learner[]; academyName?: string; studentId: string }
   const cur = useStore.getState()
   // 서버에서 받은 내 진도가 이미 저장된 것으로 기록 (다시 올리지 않도록)
   for (const p of d.progress) if (p.studentId === d.studentId) lastSaved.set(`progress:${p.id}`, JSON.stringify(p))
@@ -74,7 +75,7 @@ export function startCloudLearn(studentId: string) {
     for (const [kind, id, data] of items) {
       const k = `${kind}:${id}`, j = JSON.stringify(data)
       if (lastSaved.get(k) === j) continue
-      const { data: ok } = await cloud!.rpc('lms_learn_save', { p_token: token, p_kind: kind, p_id: id, p_data: data })
+      const { data: ok } = await cloud!.rpc('lms_learn_save', { p_token: token, p_kind: kind, p_id: id, p_data: toServer(data) })
       if (ok) lastSaved.set(k, j)
     }
   }

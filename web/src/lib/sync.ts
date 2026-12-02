@@ -5,6 +5,7 @@ import { cloud } from './cloud'
 import { buildSeed, defaultSettings, type DB } from './seed'
 import { seedCourses } from '../learn/content'
 import { useStore } from './store'
+import { fromServer, toServer } from './pgsafe'
 import type { Settings } from './types'
 import { hm, termFor, ymd } from './util'
 
@@ -48,7 +49,8 @@ export async function loadBranch(bid: string, uid: string): Promise<number> {
   if (!rows.length) return 0
   const db: Record<string, unknown> = { settings: { ...defaultSettings }, reads: {} }
   for (const k of KINDS) db[k] = []
-  for (const r of rows) {
+  for (const r0 of rows) {
+    const r = { ...r0, data: fromServer(r0.data) }
     if (r.kind === 'settings') db.settings = { ...defaultSettings, ...(r.data as object) }
     else if (r.kind === 'reads') (db.reads as Record<string, unknown>)[r.id] = r.data
     else if ((KINDS as readonly string[]).includes(r.kind)) (db[r.kind] as unknown[]).push(r.data)
@@ -86,7 +88,7 @@ export async function seedBranch(bid: string, branchName: string, withDemo: bool
     }
   }
   const rows: { branch_id: string; kind: string; id: string; data: unknown; updated_by: string }[] = []
-  for (const k of KINDS) for (const it of db[k] as Item[]) rows.push({ branch_id: bid, kind: k, id: it.id, data: it, updated_by: userId })
+  for (const k of KINDS) for (const it of db[k] as Item[]) rows.push({ branch_id: bid, kind: k, id: it.id, data: toServer(it), updated_by: userId })
   rows.push({ branch_id: bid, kind: 'settings', id: 'main', data: db.settings, updated_by: userId })
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await cloud!.from('lms_records').upsert(rows.slice(i, i + 500))
@@ -175,12 +177,12 @@ export async function flush() {
   for (const k of KINDS) {
     if (cur[k] === prev[k]) continue
     const pm = new Map(prev[k].map(x => [x.id, x]))
-    for (const x of cur[k]) { if (x.id.startsWith('__preview')) { pm.delete(x.id); continue } if (pm.get(x.id) !== x) ups.push({ branch_id: branchId, kind: k, id: x.id, data: x, updated_at: at, updated_by: userId }); pm.delete(x.id) }
+    for (const x of cur[k]) { if (x.id.startsWith('__preview')) { pm.delete(x.id); continue } if (pm.get(x.id) !== x) ups.push({ branch_id: branchId, kind: k, id: x.id, data: toServer(x), updated_at: at, updated_by: userId }); pm.delete(x.id) }
     for (const id of [...pm.keys()]) if (id.startsWith('__preview')) pm.delete(id)
     if (pm.size) dels.push({ kind: k, ids: [...pm.keys()] })
   }
-  if (cur.settings !== prev.settings) ups.push({ branch_id: branchId, kind: 'settings', id: 'main', data: cur.settings, updated_at: at, updated_by: userId })
-  if (cur.reads !== prev.reads) for (const [m, v] of Object.entries(cur.reads)) if (v !== prev.reads[m]) ups.push({ branch_id: branchId, kind: 'reads', id: m, data: v, updated_at: at, updated_by: userId })
+  if (cur.settings !== prev.settings) ups.push({ branch_id: branchId, kind: 'settings', id: 'main', data: toServer(cur.settings), updated_at: at, updated_by: userId })
+  if (cur.reads !== prev.reads) for (const [m, v] of Object.entries(cur.reads)) if (v !== prev.reads[m]) ups.push({ branch_id: branchId, kind: 'reads', id: m, data: toServer(v), updated_at: at, updated_by: userId })
   snap = cur
   if (!ups.length && !dels.length) { flushing = false; return }
   setStatus('saving')
@@ -242,7 +244,7 @@ function applyRemote(p: Remote) {
     if (k === 'courses') backupCourses(useStore.getState())   // 다른 기기에서 지운 코스는 보관함에서도 정리
     return
   }
-  const r = p.new
+  const r = { ...p.new, data: fromServer(p.new.data) }
   if (r.branch_id !== branchId) return
   if (r.updated_by && r.updated_by === userId) return   // 내가 보낸 변경이 되돌아온 것
   applying = true
