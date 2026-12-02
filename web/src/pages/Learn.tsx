@@ -1,5 +1,6 @@
 // 강사용 EduCode 화면: 수업 진행(라이브 현황판) · 리포트 · 코스 배정
-import { ExternalLink, Play, SkipForward, Square, FastForward, Copy, Trash2, Eye, MonitorPlay } from 'lucide-react'
+import { ExternalLink, Play, SkipForward, Square, FastForward, Copy, Trash2, Eye, MonitorPlay, ArrowLeft } from 'lucide-react'
+import ClassBoard, { ccInfo, ccOptionLabel, dupNameSet, type CCInfo } from '../learn/ClassBoard'
 import { PreviewPlayer, clearPreview } from '../learn/CourseEditor'
 import { Fragment, useMemo, useState } from 'react'
 import type { Route } from '../components/Shell'
@@ -9,7 +10,7 @@ import { assignCourse, coopGauge, endLive, getProgress, openAllSteps, openNextSt
 import { highlight } from '../learn/python'
 import { addDays } from '../lib/util'
 import '../learn/learn.css'
-import { fmtDay, lessonOpen, openPlan, sessionDates } from '../learn/schedule'
+import { fmtDay, lessonOpen, sessionDates } from '../learn/schedule'
 import type { ClassCourse } from '../learn/types'
 import CourseEditor from '../learn/CourseEditor'
 
@@ -21,11 +22,19 @@ export default function Learn(_: { go: (r: Route) => void }) {
   const session = s.session!
   const myClassIds = session.role === 'teacher' ? s.classes.filter(k => k.teacherId === session.teacherId).map(k => k.id) : s.classes.map(k => k.id)
   const ccs = s.classCourses.filter(c => myClassIds.includes(c.classId))
-  const [ccId, setCcId] = useState<string>(ccs[0]?.id ?? '')
-  const cc = ccs.find(c => c.id === ccId) ?? ccs[0]
+  // 반이 많아도 헷갈리지 않게: 처음엔 '반 보드'(요일·시간순), 반을 고르면 그 반의 12주차 화면
+  const [ccId, setCcId] = useState<string>(() => { try { const v = sessionStorage.getItem('learn-cc') ?? ''; return ccs.some(c => c.id === v) ? v : '' } catch { return '' } })
+  const cc = ccs.find(c => c.id === ccId)
   const course = s.courses.find(c => c.id === cc?.courseId)
-  const [tab, setTab] = useState<'live' | 'report' | 'assign' | 'edit'>(cc ? 'live' : 'assign')
-  const [lessonId, setLessonId] = useState<string>(cc?.live?.lessonId ?? course?.lessons[0]?.id ?? '')
+  const [tab, setTab] = useState<'live' | 'report' | 'assign' | 'edit'>(ccs.length ? 'live' : 'assign')
+  const dups = useMemo(() => dupNameSet(s, ccs), [s, ccs])
+  const info = cc ? ccInfo(s, cc, dups) : undefined
+  const [lessonId, setLessonId] = useState<string>(() => info?.current?.id ?? course?.lessons[0]?.id ?? '')
+  const openCC = (id: string) => {
+    setCcId(id); try { sessionStorage.setItem('learn-cc', id) } catch { /* 저장 안 돼도 괜찮음 */ }
+    const c = ccs.find(x => x.id === id); setLessonId(c ? ccInfo(s, c).current?.id ?? s.courses.find(x => x.id === c.courseId)?.lessons[0]?.id ?? '' : '')
+  }
+  const options = useMemo(() => ccs.map(c => ccInfo(s, c, dups)).filter(i => !i.ended || i.cc.id === ccId).sort((a, b) => a.label.localeCompare(b.label, 'ko') || a.firstTime.localeCompare(b.firstTime)), [s, ccs, dups, ccId])
   const lesson = course?.lessons.find(l => l.id === lessonId) ?? course?.lessons[0]
   const studs = cc ? s.enrollments.filter(e => e.classId === cc.classId && (!e.end || e.end >= s.clock.date)).map(e => s.students.find(x => x.id === e.studentId)).filter(Boolean) as typeof s.students : []
   const now = `${s.clock.date} ${s.clock.time}`
@@ -37,34 +46,39 @@ export default function Learn(_: { go: (r: Route) => void }) {
       <PageHead title="수업 · EduCode" sub="반에 코스를 배정하고, 라이브로 수업을 진행하고, 자동 리포트를 확인해요."
         right={<div className="flex gap-2"><Button icon={<Copy size={15} />} onClick={() => { const u = `${location.origin}${location.pathname}?learn=${session.branchId}`; void navigator.clipboard.writeText(u).then(() => s.toast({ title: '학생 접속 링크를 복사했어요', body: '태블릿 즐겨찾기나 학부모님께 보내 주세요', tone: 'good' })) }}>학생 링크 복사</Button><Button variant="primary" icon={<ExternalLink size={15} />} onClick={() => window.open(`${location.pathname}?learn=${session.branchId}`, '_blank')}>학생 화면 열기</Button></div>} />
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        {ccs.length > 0 && tab !== 'edit' && tab !== 'assign' && <Select value={cc?.id} onChange={e => { setCcId(e.target.value); const c = ccs.find(x => x.id === e.target.value); const co = s.courses.find(x => x.id === c?.courseId); setLessonId(c?.live?.lessonId ?? co?.lessons[0]?.id ?? '') }}>
-          {ccs.map(c => <option key={c.id} value={c.id}>{s.classes.find(k => k.id === c.classId)?.name} · {s.courses.find(x => x.id === c.courseId)?.title}</option>)}
-        </Select>}
         <Tabs value={tab} onChange={setTab} items={[{ value: 'live', label: '수업 진행' }, { value: 'report', label: '리포트' }, { value: 'assign', label: '코스 배정' }, { value: 'edit', label: '코스 편집' }]} />
-        {cc && tab !== 'edit' && tab !== 'assign' && <span className="text-[13px] text-muted">기간 {cc.start} ~ {cc.end} · {MODE[cc.openMode]}</span>}
       </div>
+
+      {tab !== 'assign' && tab !== 'edit' && ccs.length > 0 && !cc && <ClassBoard ccs={ccs} onOpen={openCC} showTeacher={session.role !== 'teacher'} />}
+
+      {tab !== 'assign' && tab !== 'edit' && cc && info && (
+        <Card className="p-0 overflow-hidden mb-4">
+          <div className="flex">
+            <div className="w-1.5 shrink-0" style={{ background: info.klass?.color ?? info.teacher?.color ?? 'rgb(var(--accent))' }} />
+            <div className="flex-1 min-w-0 p-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <Button variant="ghost" icon={<ArrowLeft size={15} />} onClick={() => { setCcId(''); try { sessionStorage.removeItem('learn-cc') } catch { /* */ } }}>반 목록</Button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2"><b className="text-[18px]">{info.label}</b>{info.dupName && <Pill>같은 이름 반</Pill>}{cc.live && <Pill tone="bad" dot>라이브</Pill>}</div>
+                <div className="text-[13px] text-muted">{info.ident || '시간표 미정'}{info.termName ? ` · ${info.termName}` : ''}</div>
+              </div>
+              <div className="text-[13px] text-muted min-w-0"><div className="text-ink font-medium truncate">📘 {course?.title}</div>{cc.start} ~ {cc.end} · {MODE[cc.openMode]} · {info.studentIds.length}명</div>
+              <div className="ml-auto flex items-center gap-2">
+                <span className="text-[12px] text-faint">다른 반</span>
+                <Select value={cc.id} onChange={e => openCC(e.target.value)} className="max-w-[340px]">
+                  {options.map(o => <option key={o.cc.id} value={o.cc.id}>{ccOptionLabel(o)}</option>)}
+                </Select>
+              </div>
+            </div>
+          </div>
+          {course && <WeekStrip info={info} lessonId={lesson?.id} onPick={setLessonId} studs={studs.map(x => x.id)} />}
+        </Card>
+      )}
 
       {tab === 'assign' && <Assign />}
       {tab === 'edit' && <CourseEditor />}
 
       {tab !== 'assign' && tab !== 'edit' && cc && course && lesson && (
-        <div className="grid gap-4" style={{ gridTemplateColumns: '260px minmax(0,1fr)' }}>
-          <Card className="p-2 self-start">
-            {course.lessons.map(l => {
-              const opened = lessonOpen(cc, s.classes.find(k => k.id === cc.classId), course, l.id, s.clock.date)
-              const on = cc.openMode === 'auto' ? openPlan(cc, s.classes.find(k => k.id === cc.classId), course).get(l.id) : undefined
-              const done = studs.filter(st => getProgress(s, st.id, l.id)?.doneAt).length
-              return (
-                <button key={l.id} onClick={() => setLessonId(l.id)} className={`w-full text-left p-3 rounded-lg ${l.id === lesson.id ? 'bg-accent-soft' : 'hover:bg-sunken'}`}>
-                  <div className="flex items-center justify-between"><b className="text-[14px]">{l.week}주차</b>{cc.live?.lessonId === l.id ? <Pill tone="bad" dot>라이브</Pill> : opened ? <Pill tone="good">열림</Pill> : <Pill>잠김</Pill>}</div>
-                  <div className="text-[13px] text-muted mt-0.5 truncate">{l.title}</div>
-                  {!opened && on && <div className="text-[12px] text-faint mt-1">{fmtDay(on)} 자동 오픈</div>}
-                  {opened && <div className="text-[12px] text-faint mt-1">완주 {done}/{studs.length}명</div>}
-                </button>
-              )
-            })}
-          </Card>
-
+        <div>
           {tab === 'live' ? (
             <div className="flex flex-col gap-4 min-w-0">
               <Card>
@@ -119,7 +133,7 @@ export default function Learn(_: { go: (r: Route) => void }) {
           ) : <Report ccId={cc.id} lessonId={lesson.id} />}
         </div>
       )}
-      {tab !== 'assign' && !cc && <Card className="p-8 text-center text-muted">배정된 코스가 없어요. ‘코스 배정’에서 반에 코스를 배정해 주세요.</Card>}
+      {tab !== 'assign' && tab !== 'edit' && ccs.length === 0 && <Card className="p-8 text-center text-muted">배정된 코스가 없어요. ‘코스 배정’에서 반에 코스를 배정해 주세요.</Card>}
       <Modal open={!!peek} onClose={() => setPeek(null)} title={`${peek?.name} 학생 코드`} sub={peek?.step} width={640}>
         {peek && <pre className="font-mono text-[14px] leading-relaxed p-4 rounded-lg bg-[#0D1224] text-[#E9ECF5] overflow-auto ec-tokens" dangerouslySetInnerHTML={{ __html: highlight(peek.code) }} />}
       </Modal>
@@ -271,6 +285,29 @@ function Assign() {
           </tbody>
         </table>
       </Card>
+    </div>
+  )
+}
+
+/** 12주차 한 줄: 날짜·상태·완주 인원을 칸마다 보여주고, 눌러서 그 주차로 이동 */
+function WeekStrip({ info, lessonId, onPick, studs }: { info: CCInfo; lessonId?: string; onPick: (id: string) => void; studs: string[] }) {
+  const s = useStore()
+  return (
+    <div className="border-t border-line px-4 py-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(info.lessons.length, 12)}, minmax(0, 1fr))` }}>
+      {info.lessons.map(l => {
+        const sel = l.id === lessonId, isLive = info.cc.live?.lessonId === l.id, open = info.opened.has(l.id), cur = info.current?.id === l.id
+        const date = info.plan.get(l.id)
+        const done = studs.filter(id => getProgress(s, id, l.id)?.doneAt).length
+        return (
+          <button key={l.id} onClick={() => onPick(l.id)} title={`${l.week}주차 · ${l.title}`}
+            className={`relative text-left rounded-lg px-2 py-1.5 border transition-colors ${sel ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-sunken'} ${!open && !sel ? 'opacity-55' : ''}`}>
+            <div className="flex items-center gap-1"><b className="text-[13px]">{l.week}주</b>{isLive ? <span className="w-1.5 h-1.5 rounded-full bg-bad" /> : cur ? <span className="text-[10px] font-bold text-accent">이번</span> : null}</div>
+            <div className="text-[11px] text-faint truncate">{date ? fmtDay(date) : open ? '열림' : '잠김'}</div>
+            <div className="mt-1 h-1 rounded-full bg-sunken overflow-hidden"><div className="h-full bg-accent" style={{ width: `${studs.length ? done / studs.length * 100 : 0}%`, opacity: open ? 1 : 0.4 }} /></div>
+          </button>
+        )
+      })}
+      {(() => { const l = info.lessons.find(x => x.id === lessonId); return l ? <div className="col-span-full text-[13px] text-muted pt-1">선택: <b className="text-ink">{l.week}주차 · {l.title}</b>{info.plan.get(l.id) ? ` · ${fmtDay(info.plan.get(l.id)!)} 오픈` : ''} · 완주 {studs.filter(id => getProgress(s, id, l.id)?.doneAt).length}/{studs.length}명</div> : null })()}
     </div>
   )
 }
