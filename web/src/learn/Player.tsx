@@ -117,7 +117,7 @@ export default function Player({ studentId, mc, lesson, onExit, onCert, teacher 
         <button className="ec-btn ec-btn-ghost" disabled={idx === 0} onClick={() => setIdx(idx - 1)}><ArrowLeft size={16} /> 이전 스텝</button>
         <div className="flex-1 flex items-center justify-center text-[13px]" style={{ color: 'var(--ec-muted)' }}>
           {teacher ? '선생님 보기 · 위의 막대나 📑 스텝 고르기로 아무 스텝이나 바로 갈 수 있어요'
-            : step.bonus ? `보너스 문제는 선택이에요. 하나 풀 때마다 +${REWARD.bonus.xp} XP · +${REWARD.bonus.coin} 코인 (힌트 없이 풀면 더!)`
+            : step.bonus ? `보너스 문제는 선택이에요. 하나 풀 때마다 +${REWARD.bonus.xp} XP · +${REWARD.bonus.coin} 코인`
             : step.kind === 'wrap' && rec?.done && bonusSteps.length ? <span className="ec-text-accent font-semibold">⭐ 더 하고 싶다면 보너스 문제 {bonusSteps.length}개에 도전해 보세요 (선택)</span>
             : waitingTeacher ? <span className="flex items-center gap-2"><Lock size={14} /> 선생님이 다음 스텝을 열어 주실 때까지 기다려요</span> : !rec?.done ? '이 스텝을 끝내면 다음 스텝이 열려요' : ''}
         </div>
@@ -488,11 +488,11 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
     saveStep(ctx, step.id, { attempts: n, code, hints, ...(ok ? { done: true, correct: true } : {}) })
     if (ok && !done) {
       const base = step.bonus ? REWARD.bonus : REWARD[step.kind]
-      const noHint = (step.kind === 'mission' || !!step.bonus) && hints === 0
+      const noHint = step.kind === 'mission' && !step.bonus && hints === 0
       const xp = base.xp + (noHint ? REWARD.noHint.xp : 0), coin = base.coin + (noHint ? REWARD.noHint.coin : 0)
       // 보너스 문제는 하루 코인 상한과 따로 받아요 (본 수업을 다 해도 보너스 코인은 꼭 받게)
       const g = award(ctx.studentId, key(ctx, step.id), xp, coin, !!step.bonus)
-      onDone(g && { ...g, label: step.bonus ? (noHint ? '⭐ 보너스 성공! 힌트 없이 해냈어요' : '⭐ 보너스 성공!') : noHint ? '미션 성공! 힌트 없이 해냈어요' : '미션 성공!' })
+      onDone(g && { ...g, label: step.bonus ? '⭐ 보너스 성공!' : noHint ? '미션 성공! 힌트 없이 해냈어요' : '미션 성공!' })
     }
   }
   const openHint = () => { const h = Math.min(3, hints + 1); setHints(h); saveStep(ctx, step.id, { hints: h }) }

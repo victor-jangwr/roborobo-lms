@@ -122,7 +122,7 @@ export const REWARD = {
   modify: { xp: 10, coin: 2 },
   mission: { xp: 20, coin: 5 },
   noHint: { xp: 5, coin: 2 },
-  bonus: { xp: 15, coin: 3 },        // ⭐ 보너스 문제: 하루 코인 상한과 따로 받아요
+  bonus: { xp: 5, coin: 2 },         // ⭐ 보너스 문제: 펫이 한 과정에 너무 진화하지 않게 XP는 작게, 코인은 하루 상한과 따로
   wrap: { xp: 10, coin: 5 },
   scratch: { xp: 20, coin: 5 },
   robot: { xp: 20, coin: 5 },
