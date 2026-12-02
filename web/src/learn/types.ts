@@ -26,6 +26,8 @@ export interface CodeStep extends StepBase {
   tests: TestCase[]
   hints: [string, string, string]
   bugs?: number
+  /** 터틀 그리기 문제: 목표 그림 (그림 주소) */
+  target?: string
 }
 export interface WrapStep extends StepBase { kind: 'wrap'; points: string[] }
 /** 스크래치: 화면 안 편집기에서 만들고 .sb3로 저장·제출 */
