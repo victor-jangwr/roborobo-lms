@@ -18,6 +18,60 @@ SUBJECTS = {'python', 'c', 'scratch', 'robot'}
 # 학생 화면(Skulpt)과 똑같이: input() 안내 문구는 화면에 찍히지 않음
 PRELUDE = "import sys as _s, builtins as _b\n_b.input = lambda p='': (_s.stdin.readline() or (_ for _ in ()).throw(EOFError('입력이 모자라요'))).rstrip('\\n')\n"
 
+# 터틀: 학생 화면 채점과 똑같이, 그림 대신 그은 선분을 "\0x1 y1 x2 y2" 줄로 출력하는 가짜 turtle (LMS python.ts 와 같은 코드)
+TURTLE_REC = "import math\n_SEGS = []\n_FILLS = []\n_OUT = [True]\n_BG = ['white']\n\ndef _emit(x1, y1, x2, y2, col, w):\n    _SEGS.append((x1, y1, x2, y2, col, w))\n    if _OUT[0]:\n        print('\\x00%d %d %d %d' % (int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2))))\n\ndef _col(a):\n    if len(a) == 1:\n        a = a[0]\n    if isinstance(a, (tuple, list)):\n        if len(a) == 3:\n            r, g, b = a\n            if r <= 1 and g <= 1 and b <= 1 and (isinstance(r, float) or isinstance(g, float) or isinstance(b, float)):\n                r, g, b = int(r * 255), int(g * 255), int(b * 255)\n            return '#%02x%02x%02x' % (int(r), int(g), int(b))\n    return str(a)\n\nclass Turtle:\n    def __init__(self, *a, **k):\n        self._x = 0.0\n        self._y = 0.0\n        self._h = 0.0\n        self._down = True\n        self._pc = 'black'\n        self._fc = 'black'\n        self._w = 1\n        self._poly = None\n        self._vis = True\n\n    def forward(self, d):\n        r = math.radians(self._h)\n        self._move(self._x + d * math.cos(r), self._y + d * math.sin(r))\n    fd = forward\n\n    def backward(self, d):\n        self.forward(-d)\n    bk = backward\n    back = backward\n\n    def _move(self, x, y):\n        if self._down:\n            _emit(self._x, self._y, x, y, self._pc, self._w)\n        self._x = x\n        self._y = y\n        if self._poly is not None:\n            self._poly.append((x, y))\n\n    def right(self, a):\n        self._h = (self._h - a) % 360\n    rt = right\n\n    def left(self, a):\n        self._h = (self._h + a) % 360\n    lt = left\n\n    def goto(self, x, y=None):\n        if y is None:\n            x, y = x\n        self._move(float(x), float(y))\n    setpos = goto\n    setposition = goto\n\n    def setx(self, x):\n        self._move(float(x), self._y)\n\n    def sety(self, y):\n        self._move(self._x, float(y))\n\n    def setheading(self, a):\n        self._h = a % 360\n    seth = setheading\n\n    def home(self):\n        self._move(0.0, 0.0)\n        self._h = 0.0\n\n    def circle(self, radius, extent=None, steps=None):\n        if extent is None:\n            extent = 360\n        frac = abs(extent) / 360.0\n        if steps is None:\n            steps = 1 + int(min(11 + abs(radius) / 6.0, 59.0) * frac)\n        w = 1.0 * extent / steps\n        w2 = 0.5 * w\n        l = 2.0 * radius * math.sin(math.radians(w2))\n        if radius < 0:\n            l, w, w2 = -l, -w, -w2\n        self.left(w2)\n        for i in range(steps):\n            self.forward(l)\n            self.left(w)\n        self.left(-w2)\n\n    def penup(self):\n        self._down = False\n    pu = penup\n    up = penup\n\n    def pendown(self):\n        self._down = True\n    pd = pendown\n    down = pendown\n\n    def isdown(self):\n        return self._down\n\n    def pensize(self, w=None):\n        if w is None:\n            return self._w\n        self._w = w\n    width = pensize\n\n    def pencolor(self, *a):\n        if a:\n            self._pc = _col(a)\n        return self._pc\n\n    def fillcolor(self, *a):\n        if a:\n            self._fc = _col(a)\n        return self._fc\n\n    def color(self, *a):\n        if len(a) == 2 and not isinstance(a[0], (int, float)):\n            self._pc = _col((a[0],))\n            self._fc = _col((a[1],))\n        elif a:\n            self._pc = self._fc = _col(a)\n\n    def begin_fill(self):\n        self._poly = [(self._x, self._y)]\n\n    def end_fill(self):\n        if self._poly is not None and len(self._poly) > 2:\n            _FILLS.append((list(self._poly), self._fc))\n        self._poly = None\n\n    def dot(self, size=None, *col):\n        pass\n\n    def position(self):\n        return (self._x, self._y)\n    pos = position\n\n    def xcor(self):\n        return self._x\n\n    def ycor(self):\n        return self._y\n\n    def heading(self):\n        return self._h\n\n    def speed(self, *a):\n        pass\n\n    def shape(self, *a):\n        pass\n\n    def shapesize(self, *a, **k):\n        pass\n\n    def hideturtle(self):\n        self._vis = False\n    ht = hideturtle\n\n    def showturtle(self):\n        self._vis = True\n    st = showturtle\n\n    def write(self, *a, **k):\n        pass\n\n    def stamp(self):\n        pass\n\n    def clear(self):\n        pass\n\n    def reset(self):\n        self.__init__()\n\nPen = Turtle\nRawTurtle = Turtle\n\nclass _Screen:\n    def bgcolor(self, *a):\n        if a:\n            _BG[0] = _col(a)\n    def title(self, *a): pass\n    def setup(self, *a, **k): pass\n    def screensize(self, *a, **k): pass\n    def tracer(self, *a, **k): pass\n    def update(self): pass\n    def exitonclick(self): pass\n    def mainloop(self): pass\n    def done(self): pass\n    def onclick(self, *a, **k): pass\n    def onkey(self, *a, **k): pass\n    def listen(self): pass\n\n_screen = _Screen()\n\ndef Screen():\n    return _screen\n\n_t = Turtle()\n\ndef forward(d): _t.forward(d)\ndef fd(d): _t.forward(d)\ndef backward(d): _t.backward(d)\ndef bk(d): _t.backward(d)\ndef back(d): _t.backward(d)\ndef right(a): _t.right(a)\ndef rt(a): _t.right(a)\ndef left(a): _t.left(a)\ndef lt(a): _t.left(a)\ndef goto(x, y=None): _t.goto(x, y)\ndef setpos(x, y=None): _t.goto(x, y)\ndef setposition(x, y=None): _t.goto(x, y)\ndef setx(x): _t.setx(x)\ndef sety(y): _t.sety(y)\ndef setheading(a): _t.setheading(a)\ndef seth(a): _t.setheading(a)\ndef home(): _t.home()\ndef circle(r, extent=None, steps=None): _t.circle(r, extent, steps)\ndef penup(): _t.penup()\ndef pu(): _t.penup()\ndef up(): _t.penup()\ndef pendown(): _t.pendown()\ndef pd(): _t.pendown()\ndef down(): _t.pendown()\ndef isdown(): return _t.isdown()\ndef pensize(w=None): return _t.pensize(w)\ndef width(w=None): return _t.pensize(w)\ndef pencolor(*a): return _t.pencolor(*a)\ndef fillcolor(*a): return _t.fillcolor(*a)\ndef color(*a): _t.color(*a)\ndef begin_fill(): _t.begin_fill()\ndef end_fill(): _t.end_fill()\ndef dot(*a): pass\ndef position(): return _t.position()\ndef pos(): return _t.position()\ndef xcor(): return _t.xcor()\ndef ycor(): return _t.ycor()\ndef heading(): return _t.heading()\ndef speed(*a): pass\ndef shape(*a): pass\ndef shapesize(*a, **k): pass\ndef hideturtle(): pass\ndef ht(): pass\ndef showturtle(): pass\ndef st(): pass\ndef write(*a, **k): pass\ndef stamp(): pass\ndef clear(): pass\ndef bgcolor(*a): _screen.bgcolor(*a)\ndef title(*a): pass\ndef setup(*a, **k): pass\ndef tracer(*a, **k): pass\ndef update(): pass\ndef done(): pass\ndef mainloop(): pass\ndef exitonclick(): pass\n"
+uses_turtle = lambda code: bool(re.search(r'^\s*(import\s+turtle|from\s+turtle\s+import)', code or '', re.M))
+TURTLE_PRE = "import types as _ty, sys as _sy\n_tm = _ty.ModuleType('turtle'); exec(" + repr(TURTLE_REC) + ", _tm.__dict__); _sy.modules['turtle'] = _tm\n"
+SEG = '\x00'
+
+def text_only(s): return '\n'.join(l for l in s.split('\n') if not l.startswith(SEG))
+def _segs(s):
+    out = []
+    for l in s.split('\n'):
+        if l.startswith(SEG):
+            a, b, c, d = map(int, l[1:].split())
+            if (a, b) != (c, d): out.append((a, b, c, d) if (a, b) <= (c, d) else (c, d, a, b))
+    if out:
+        mx = min(min(x[0], x[2]) for x in out); my = min(min(x[1], x[3]) for x in out)
+        out = [(a - mx, b - my, c - mx, d - my) for a, b, c, d in out]
+    return out
+def same_output(exp, act):
+    """학생 화면 채점과 같은 비교: 글자는 똑같이, 터틀 선분은 순서·방향·시작 위치 무관 2칸 오차"""
+    if SEG not in exp and SEG not in act: return exp == act
+    if norm(text_only(exp)) != norm(text_only(act)): return False
+    e, a = _segs(exp), _segs(act)
+    near = lambda p, q: all(abs(p[i] - q[i]) <= 2 for i in range(4))
+    return all(any(near(p, q) for q in a) for p in e) and all(any(near(p, q) for p in e) for q in a)
+
+def turtle_image(code, stdin=''):
+    """정답 터틀 코드를 실행해 목표 그림(PNG data 주소)을 만들어요"""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        warns.append('PIL(Pillow)이 없어 목표 그림을 못 만들었어요 (pip install pillow)'); return None
+    dump = "\nimport json as _js, sys as _sy2\n_r = _sy2.modules['turtle']\n_sy2.stderr.write('@@' + _js.dumps({'s': _r._SEGS, 'f': _r._FILLS, 'bg': _r._BG[0]}))\n"
+    r = subprocess.run([sys.executable, '-c', PRELUDE + TURTLE_PRE + code + dump], input=(stdin or '') + '\n', capture_output=True, text=True, timeout=10)
+    if '@@' not in r.stderr: return None
+    d = json.loads(r.stderr.split('@@', 1)[1])
+    pts = [(x, y) for s_ in d['s'] for x, y in ((s_[0], s_[1]), (s_[2], s_[3]))] + [p for f in d['f'] for p in f[0]]
+    if not pts: return None
+    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts); y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+    S, M = 480, 40; k = min((S - 2 * M) / max(x1 - x0, 1), (S - 2 * M) / max(y1 - y0, 1), 2.0)
+    ox = (S - (x1 - x0) * k) / 2; oy = (S - (y1 - y0) * k) / 2
+    tf = lambda x, y: (ox + (x - x0) * k, S - (oy + (y - y0) * k))
+    def colr(c):
+        try:
+            from PIL import ImageColor; return ImageColor.getrgb(c)
+        except Exception: return (0, 0, 0)
+    try: bg = colr(d['bg'])
+    except Exception: bg = (255, 255, 255)
+    im = Image.new('RGB', (S, S), bg); g = ImageDraw.Draw(im)
+    for poly, c in d['f']: g.polygon([tf(*p) for p in poly], fill=colr(c))
+    for x1_, y1_, x2_, y2_, c, w in d['s']: g.line([tf(x1_, y1_), tf(x2_, y2_)], fill=colr(c), width=max(4, int(round(w * k * 2))))
+    import io
+    b = io.BytesIO(); im.save(b, 'PNG', optimize=True)
+    return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
+
 errors, warns = [], []
 rid = lambda p: f"{p}_{secrets.token_hex(3)}"
 def norm(s: str) -> str:
@@ -25,7 +79,7 @@ def norm(s: str) -> str:
 
 def run_py(code: str, stdin: str = ''):
     try:
-        r = subprocess.run([sys.executable, '-c', PRELUDE + code], input=(stdin or '') + '\n', capture_output=True, text=True, timeout=5)
+        r = subprocess.run([sys.executable, '-c', PRELUDE + (TURTLE_PRE if uses_turtle(code) else '') + code], input=(stdin or '') + '\n', capture_output=True, text=True, timeout=5)
     except subprocess.TimeoutExpired:
         return False, '5초 안에 끝나지 않아요 (무한 반복?)'
     if r.returncode != 0:
@@ -100,6 +154,7 @@ def build_step(st: dict, subject: str, where: str, keys: list):
                 lint_py(st['code'], where)
                 ok, res = run_py(st['code'], st.get('stdin', ''))
                 if not ok: errors.append(f'{where}: 예측 코드 실행 오류 — {res}')
+                elif uses_turtle(st['code']): pass  # 그림 예측은 보기 글자를 실행 결과와 맞출 수 없어요 (answer 를 직접 확인)
                 else:
                     hit = [i for i, o in enumerate(opts) if norm(o) == res]
                     if not hit: errors.append(f'{where}: 실제 출력 {res!r} 과 같은 보기가 없어요')
@@ -147,12 +202,17 @@ def build_step(st: dict, subject: str, where: str, keys: list):
                     fails = 0
                     for t in tests:
                         ok, res = run_py(st['starter'], t['input'])
-                        if not ok or res != t['output']: fails += 1
+                        if not ok or not same_output(t['output'], res): fails += 1
                     if fails == 0: errors.append(f'{where}: 틀린 코드(starter)가 모든 테스트를 통과해요. 버그가 드러나는 테스트를 넣어 주세요')
         elif any(not t['output'] for t in tests): errors.append(f'{where}: 테스트마다 output 을 적어 주세요')
         out.update(story=st.get('story', ''), goal=st.get('goal', ''), starter=st.get('starter', ''), examples=examples,
                    conditions=[c for c in st.get('conditions', []) if c.strip()], tests=tests, hints=hints[:3])
         if k == 'bug': out['bugs'] = int(st.get('bugs') or 1)
+        if py and sol and uses_turtle(sol):
+            first = (examples or tests or [{'input': ''}])[0]
+            img = turtle_image(sol, first['input'])
+            if img: out['target'] = img
+            else: errors.append(f'{where}: 정답 터틀 코드로 목표 그림을 만들지 못했어요')
         if sol: keys.append({'id': out['id'], 'code': sol})
     elif k == 'scratch':
         need(st, 'goal', where); need(st, 'checklist', where, list)

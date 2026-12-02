@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Check, ChevronRight, Lightbulb, Lock, Maximize2, Minus, Play, Plus, RotateCcw, Sparkles, Volume2, X } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useStore } from '../lib/store'
 import { award, checkCourse, finishLesson, getProgress, learnerOf, saveStep, setCurrent, type MyCourse } from './actions'
 import { REWARD, levelOf } from './content'
 import { preloadLessonImages } from './images'
 import { Inline, Rich, plain } from './RichText'
-import { runPython, runTests, type RunOut, type TestResult } from './python'
+import { runPython, runTests, textOnly, usesTurtle, type RunOut, type TestResult } from './python'
 import type { CodeStep, Lesson, ParsonsStep, PredictStep, QuizStep, RobotStep, RunStep, ScratchStep, SlideStep, Step, WrapStep } from './types'
 import { Bar, CodeEditor, CodeView, PetAvatar } from './widgets'
 
@@ -279,6 +279,18 @@ function PredictView({ step, ctx, done, onDone }: SVProps & { step: PredictStep 
   )
 }
 
+/** 터틀 그림판: 파이썬 화면(400×400)을 size 크기로 줄여 보여 줘요 */
+function TurtleBox({ boxRef, size = 360, label = '🐢 그림판' }: { boxRef: RefObject<HTMLDivElement | null>; size?: number; label?: string }) {
+  return (
+    <div className="ec-panel-2 p-3 shrink-0 flex flex-col gap-2" style={{ width: size + 24 }}>
+      <div className="text-[13px] font-semibold px-1" style={{ color: 'var(--ec-muted)' }}>{label}</div>
+      <div className="rounded-xl overflow-hidden relative" style={{ width: size, height: size, background: '#fff', border: '1px solid var(--ec-line)' }}>
+        <div ref={boxRef} className="ec-turtle absolute left-0 top-0" style={{ width: 400, height: 400, transform: `scale(${size / 400})`, transformOrigin: '0 0' }} />
+      </div>
+    </div>
+  )
+}
+
 function Output({ out, running }: { out: RunOut | null; running: boolean }) {
   return (
     <div className="ec-mono text-[15px] whitespace-pre-wrap leading-relaxed" style={{ minHeight: 60 }}>
@@ -296,8 +308,10 @@ function RunView({ step, ctx, done, onDone, codeSize }: SVProps & { step: RunSte
   const [stdin, setStdin] = useState(step.stdin)
   const [out, setOut] = useState<RunOut | null>(null)
   const [running, setRunning] = useState(false)
+  const turtleRef = useRef<HTMLDivElement>(null)
+  const turtle = usesTurtle(code)
   const run = async () => {
-    setRunning(true); const r = await runPython(code, stdin); setOut(r); setRunning(false)
+    setRunning(true); const r = await runPython(code, stdin, turtle ? turtleRef.current : null); setOut(r); setRunning(false)
     if (!done) { saveStep(ctx, step.id, { done: true, attempts: 1 }); onDone(award(ctx.studentId, key(ctx, step.id), REWARD.run.xp, REWARD.run.coin)) }
   }
   return (
@@ -316,8 +330,11 @@ function RunView({ step, ctx, done, onDone, codeSize }: SVProps & { step: RunSte
         </label>
       </section>
       <section className="flex-1 min-w-0 flex flex-col gap-4">
-        <EditorCard code={code} setCode={setCode} onRun={run} size={codeSize} />
-        <div className="ec-panel-2 p-5 h-[200px] overflow-auto ec-scroll">
+        <div className="flex-1 min-h-0 flex gap-4">
+          <div className="flex-1 min-w-0 flex flex-col"><EditorCard code={code} setCode={setCode} onRun={run} size={codeSize} /></div>
+          {turtle && <TurtleBox boxRef={turtleRef} />}
+        </div>
+        <div className={`ec-panel-2 p-5 ${turtle ? 'h-[120px]' : 'h-[200px]'} overflow-auto ec-scroll`}>
           <div className="text-[13px] font-semibold mb-3" style={{ color: 'var(--ec-muted)' }}>실행 결과</div>
           <Output out={out} running={running} />
         </div>
@@ -406,7 +423,9 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
   // 실행 버튼: 예시 입력(없으면 첫 공개 테스트 입력)을 넣어 두고, 학생이 실행 결과 탭에서 바꿀 수 있어요
   const [stdin, setStdin] = useState(() => step.examples[0]?.input ?? step.tests.find(t => !t.hidden)?.input ?? '')
   const needsInput = /\binput\s*\(/.test(code)
-  const run = async () => { setRunning(true); setTab('run'); setOut(await runPython(code, stdin)); setRunning(false) }
+  const turtleRef = useRef<HTMLDivElement>(null)
+  const turtle = !!step.target || usesTurtle(code) || usesTurtle(step.starter)
+  const run = async () => { setRunning(true); setTab('run'); setOut(await runPython(code, stdin, turtle ? turtleRef.current : null)); setRunning(false) }
   const submit = async () => {
     setRunning(true); setTab('tests')
     const res = await runTests(code, step.tests); setResults(res); setRunning(false)
@@ -439,16 +458,20 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
             <div className="text-[12px] font-semibold ec-text-accent mb-1.5">목표</div>
             <Rich text={step.goal} className="text-[17px] font-semibold leading-snug" />
           </div>
-          {(step.examples.length ? step.examples : step.tests.filter(t => !t.hidden).slice(0, 1)).map((ex, i) => (
+          {step.target && <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid var(--ec-line-2)' }}>
+            <div className="px-4 pt-3 text-[12px] font-semibold" style={{ color: 'var(--ec-good)' }}>🎯 이렇게 그려야 해요</div>
+            <img src={step.target} alt="목표 그림" className="w-full max-w-[300px] mx-auto block p-3" />
+          </div>}
+          {(step.examples.length ? step.examples : step.tests.filter(t => !t.hidden).slice(0, 1)).filter(ex => !step.target || ex.input || textOnly(ex.output).trim()).map((ex, i) => (
             <div key={i} className="rounded-2xl overflow-hidden" style={{ border: '1px solid var(--ec-line-2)' }}>
               {ex.input && <div className="px-4 py-3" style={{ background: 'color-mix(in srgb, var(--ec-ink) 4%, transparent)' }}>
                 <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--ec-muted)' }}>⌨️ 이렇게 입력하면</div>
                 <div className="ec-mono text-[15px] whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--tk-n)' }}>{ex.input}</div>
               </div>}
-              <div className="px-4 py-3" style={{ background: 'color-mix(in srgb, var(--ec-good) 8%, transparent)' }}>
+              {textOnly(ex.output).trim() && <div className="px-4 py-3" style={{ background: 'color-mix(in srgb, var(--ec-good) 8%, transparent)' }}>
                 <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--ec-good)' }}>🖥️ 정확히 이렇게 출력돼야 해요</div>
-                <div className="ec-mono text-[15px] whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--ec-ink)' }}>{ex.output}</div>
-              </div>
+                <div className="ec-mono text-[15px] whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--ec-ink)' }}>{textOnly(ex.output)}</div>
+              </div>}
             </div>
           ))}
           {step.conditions.length > 0 && <div>
@@ -468,7 +491,10 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
       )}
       <section className="flex-1 min-w-0 flex flex-col gap-4" aria-label="코드 작업 공간">
         {(!showProblem || focus) && <div className="ec-panel-2 px-5 py-3 flex items-center justify-between"><span className="text-[15px]"><b className="ec-text-accent mr-2">목표</b><Inline text={plain(step.goal).split('\n')[0]} /></span>{!focus && <button className="text-[13px] ec-text-accent" onClick={() => setShowProblem(true)}>문제 펼치기</button>}</div>}
-        <EditorCard code={code} setCode={setCode} onRun={run} size={codeSize} setSize={setCodeSize} focus={focus} setFocus={setFocus} onReset={() => setCode(step.starter)} onPaste={() => saveStep(ctx, step.id, { pasted: true })} />
+        <div className="flex-1 min-h-0 flex gap-4">
+          <div className="flex-1 min-w-0 flex flex-col"><EditorCard code={code} setCode={setCode} onRun={run} size={codeSize} setSize={setCodeSize} focus={focus} setFocus={setFocus} onReset={() => setCode(step.starter)} onPaste={() => saveStep(ctx, step.id, { pasted: true })} /></div>
+          {turtle && <TurtleBox boxRef={turtleRef} size={focus ? 400 : 340} label="🐢 내 그림 (▶ 실행)" />}
+        </div>
         <div className="h-[210px] shrink-0 flex gap-4">
           <div className="flex-1 min-w-0 ec-panel-2 flex flex-col overflow-hidden">
             <div className="h-11 flex items-center gap-5 px-5 border-b text-[13px]" style={{ borderColor: 'var(--ec-line)' }}>
@@ -489,7 +515,8 @@ function CodeTask({ step, ctx, done, onDone, codeSize, setCodeSize, focus, setFo
                         <span style={{ color: 'var(--ec-muted)', width: 84 }}>{r.hidden ? '숨은 테스트' : `테스트 ${i + 1}`}</span>
                         {!r.hidden && <span className="ec-mono truncate" style={{ color: 'var(--tk-n)' }}>{r.input.replace(/\n/g, ' ⏎ ') || '(입력 없음)'}</span>}
                       </div>
-                      {!r.pass && !r.hidden && (
+                      {!r.pass && !r.hidden && r.drawing && r.expected === r.actual && r.error && <div className="mt-1.5 ml-7 text-[13px]" style={{ color: 'var(--ec-bad)' }}>{r.error}</div>}
+                      {!r.pass && !r.hidden && !(r.drawing && r.expected === r.actual) && (
                         <div className="grid grid-cols-2 gap-3 mt-2 ml-7">
                           <div className="p-2.5 rounded-lg ec-mono text-[13px] whitespace-pre-wrap" style={{ background: 'color-mix(in srgb, var(--ec-good) 8%, transparent)' }}><div className="font-sans text-[11px] mb-1" style={{ color: 'var(--ec-muted)' }}>나와야 하는 결과</div>{r.expected}</div>
                           <div className="p-2.5 rounded-lg ec-mono text-[13px] whitespace-pre-wrap" style={{ background: 'color-mix(in srgb, var(--ec-bad) 8%, transparent)' }}><div className="font-sans text-[11px] mb-1" style={{ color: 'var(--ec-muted)' }}>내 결과</div>{r.error ?? (r.actual || '(출력 없음)')}</div>
