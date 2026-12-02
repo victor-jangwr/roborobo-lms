@@ -122,6 +122,7 @@ export const REWARD = {
   modify: { xp: 10, coin: 2 },
   mission: { xp: 20, coin: 5 },
   noHint: { xp: 5, coin: 2 },
+  bonus: { xp: 15, coin: 3 },        // ⭐ 보너스 문제: 하루 코인 상한과 따로 받아요
   wrap: { xp: 10, coin: 5 },
   scratch: { xp: 20, coin: 5 },
   robot: { xp: 20, coin: 5 },
