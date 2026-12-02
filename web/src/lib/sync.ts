@@ -94,12 +94,52 @@ export async function seedBranch(bid: string, branchName: string, withDemo: bool
   }
 }
 
+// ── 코스 안전 보관: 서버 저장이 실패해도 새로고침·배포 후 되살릴 수 있게 이 기기에도 코스를 보관 ──
+const backupKey = () => `educode-course-backup-${branchId}`
+let lastBacked: unknown = null
+// 지난번에 서버에 못 올라간 채 남은 코스 — 되살리거나 버릴 때까지 보관함에서 지우지 않음
+let pending: { courses: DB['courses']; keys: DB['stepKeys'] } = { courses: [], keys: [] }
+const pendingListeners = new Set<() => void>()
+export const onPendingCourses = (f: () => void) => { pendingListeners.add(f); return () => { pendingListeners.delete(f) } }
+export const pendingCourses = () => pending.courses
+function backupCourses(s: ReturnType<typeof useStore.getState>) {
+  if (!branchId || s.courses === lastBacked) return
+  lastBacked = s.courses
+  try {
+    const mine = s.courses.filter(c => !c.id.startsWith('__preview'))
+    const extra = pending.courses.filter(c => !mine.some(x => x.id === c.id))
+    const ids = new Set(mine.flatMap(c => c.lessons.flatMap(l => l.steps.map(st => st.id))))
+    localStorage.setItem(backupKey(), JSON.stringify({ at: new Date().toISOString(), courses: [...mine, ...extra], keys: [...s.stepKeys.filter(k => ids.has(k.id)), ...pending.keys] }))
+  } catch { /* 저장 공간이 부족하면 건너뜀 */ }
+}
+/** 서버에는 없고 이 기기 보관함에만 있는 코스 (저장 실패로 사라질 뻔한 코스) */
+export function unsavedBackupCourses(): { courses: DB['courses']; keys: DB['stepKeys'] } {
+  try {
+    const b = JSON.parse(localStorage.getItem(backupKey()) ?? 'null') as { courses: DB['courses']; keys: DB['stepKeys'] } | null
+    if (!b) return { courses: [], keys: [] }
+    const have = new Set(useStore.getState().courses.map(c => c.id))
+    const courses = b.courses.filter(c => !have.has(c.id))
+    const ids = new Set(courses.flatMap(c => c.lessons.flatMap(l => l.steps.map(st => st.id))))
+    return { courses, keys: (b.keys ?? []).filter(k => ids.has(k.id)) }
+  } catch { return { courses: [], keys: [] } }
+}
+export function restoreBackupCourses() {
+  const { courses, keys } = pending
+  pending = { courses: [], keys: [] }; pendingListeners.forEach(f => f())
+  if (courses.length) useStore.setState(st => ({ courses: [...st.courses, ...courses.filter(c => !st.courses.some(x => x.id === c.id))], stepKeys: [...st.stepKeys, ...keys.filter(k => !st.stepKeys.some(x => x.id === k.id))] }))
+  return courses.length
+}
+export function discardBackupCourses() { pending = { courses: [], keys: [] }; pendingListeners.forEach(f => f()); lastBacked = null; backupCourses(useStore.getState()) }
+
 /** 화면 변경 → 서버 저장, 서버 변경 → 화면 반영 시작 */
 export function startSync() {
   stopSync()
   snap = pick(useStore.getState())
+  pending = unsavedBackupCourses(); pendingListeners.forEach(f => f())
+  if (!pending.courses.length) backupCourses(useStore.getState())
   unsub = useStore.subscribe((s) => {
     if (applying || !snap) return
+    if (s.courses !== snap.courses) backupCourses(s)
     if (KINDS.some(k => s[k] !== snap![k]) || s.settings !== snap.settings || s.reads !== snap.reads) schedule(500)
   })
   channel = cloud!.channel(`lms-${branchId}`)
@@ -145,9 +185,21 @@ export async function flush() {
   if (!ups.length && !dels.length) { flushing = false; return }
   setStatus('saving')
   try {
-    for (let i = 0; i < ups.length; i += 500) {
-      const { error } = await cloud.from('lms_records').upsert(ups.slice(i, i + 500))
+    // 코스는 크기가 커서 하나씩 저장 — 한 코스가 실패해도 다른 변경은 저장되고, 어떤 코스가 문제인지 알 수 있어요
+    const big = ups.filter(u => u.kind === 'courses'), small = ups.filter(u => u.kind !== 'courses')
+    const failed: string[] = []; let firstErr: unknown = null
+    for (const u of big) {
+      const { error } = await cloud.from('lms_records').upsert(u)
+      if (error) { failed.push((u.data as { title?: string }).title || u.id); firstErr ??= error }
+    }
+    for (let i = 0; i < small.length; i += 500) {
+      const { error } = await cloud.from('lms_records').upsert(small.slice(i, i + 500))
       if (error) throw error
+    }
+    if (failed.length) {
+      const msg = (firstErr as { message?: string })?.message ?? ''
+      useStore.getState().toast({ title: `코스 「${failed.join('」, 「')}」가 서버에 저장되지 않았어요`, body: `이 컴퓨터에는 따로 보관해 두었어요. 다시 열면 '되살리기'로 복구할 수 있어요.${msg ? ` (${msg.slice(0, 80)})` : ''}`, tone: 'bad' })
+      throw firstErr
     }
     for (const d of dels) {
       for (let i = 0; i < d.ids.length; i += 200) {
@@ -187,6 +239,7 @@ function applyRemote(p: Remote) {
     useStore.setState({ [k]: (st[k] as Item[]).filter(x => x.id !== id) } as Partial<DB>)
     snap = { ...snap, [k]: snap[k].filter(x => x.id !== id) }
     applying = false
+    if (k === 'courses') backupCourses(useStore.getState())   // 다른 기기에서 지운 코스는 보관함에서도 정리
     return
   }
   const r = p.new

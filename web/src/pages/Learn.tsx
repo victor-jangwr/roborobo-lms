@@ -2,7 +2,8 @@
 import { ExternalLink, Play, SkipForward, Square, FastForward, Copy, Trash2, Eye, MonitorPlay, ArrowLeft } from 'lucide-react'
 import ClassBoard, { ccInfo, ccOptionLabel, dupNameSet, type CCInfo } from '../learn/ClassBoard'
 import { PreviewPlayer, clearPreview } from '../learn/CourseEditor'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { discardBackupCourses, onPendingCourses, pendingCourses, restoreBackupCourses } from '../lib/sync'
 import type { Route } from '../components/Shell'
 import { Button, Card, CardHead, Field, Input, Modal, PageHead, Pill, Select, Tabs } from '../components/ui'
 import { useStore } from '../lib/store'
@@ -45,6 +46,7 @@ export default function Learn(_: { go: (r: Route) => void }) {
     <div>
       <PageHead title="수업 · EduCode" sub="반에 코스를 배정하고, 라이브로 수업을 진행하고, 자동 리포트를 확인해요."
         right={<div className="flex gap-2"><Button icon={<Copy size={15} />} onClick={() => { const u = `${location.origin}${location.pathname}?learn=${session.branchId}`; void navigator.clipboard.writeText(u).then(() => s.toast({ title: '학생 접속 링크를 복사했어요', body: '태블릿 즐겨찾기나 학부모님께 보내 주세요', tone: 'good' })) }}>학생 링크 복사</Button><Button variant="primary" icon={<ExternalLink size={15} />} onClick={() => window.open(`${location.pathname}?learn=${session.branchId}`, '_blank')}>학생 화면 열기</Button></div>} />
+      <UnsavedCourses />
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <Tabs value={tab} onChange={setTab} items={[{ value: 'live', label: '수업 진행' }, { value: 'report', label: '리포트' }, { value: 'assign', label: '코스 배정' }, { value: 'edit', label: '코스 편집' }]} />
       </div>
@@ -309,5 +311,23 @@ function WeekStrip({ info, lessonId, onPick, studs }: { info: CCInfo; lessonId?:
       })}
       {(() => { const l = info.lessons.find(x => x.id === lessonId); return l ? <div className="col-span-full text-[13px] text-muted pt-1">선택: <b className="text-ink">{l.week}주차 · {l.title}</b>{info.plan.get(l.id) ? ` · ${fmtDay(info.plan.get(l.id)!)} 오픈` : ''} · 완주 {studs.filter(id => getProgress(s, id, l.id)?.doneAt).length}/{studs.length}명</div> : null })()}
     </div>
+  )
+}
+
+/** 서버 저장에 실패해 사라질 뻔한 코스를 이 기기 보관함에서 되살리기 */
+function UnsavedCourses() {
+  const s = useStore()
+  const [list, setList] = useState(pendingCourses())
+  useEffect(() => onPendingCourses(() => setList(pendingCourses())), [])
+  if (!list.length) return null
+  return (
+    <Card className="p-4 mb-4 border-warn/50 bg-warn/5 flex flex-wrap items-center gap-3">
+      <div className="flex-1 min-w-[260px]">
+        <b className="text-[15px]">서버에 저장되지 못한 코스 {list.length}개가 이 컴퓨터에 남아 있어요</b>
+        <div className="text-[13px] text-muted mt-0.5">「{list.map(c => c.title).join('」, 「')}」 — 되살리면 서버에 다시 저장해요.</div>
+      </div>
+      <Button onClick={() => { if (confirm('보관된 코스를 버릴까요? 되돌릴 수 없어요.')) discardBackupCourses() }}>버리기</Button>
+      <Button variant="primary" onClick={() => { const n = restoreBackupCourses(); s.toast({ title: `코스 ${n}개를 되살렸어요`, body: '서버에 저장하는 중이에요', tone: 'good' }) }}>되살리기</Button>
+    </Card>
   )
 }
